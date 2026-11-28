@@ -18,9 +18,11 @@ stripe.api_key = settings.STRIPE_SECRET_KEY
 
 # Monthly (default) price IDs, keyed by tier. Kept FLAT (tier -> price id) so the
 # existing checkout + tier-coverage tests keep their contract.
+# Price IDs come from env ONLY (never hardcoded). The canonical *_MONTHLY names win;
+# the legacy names are a fallback so an already-configured deploy keeps working.
 PRICE_MAP = {
-    "coach": settings.STRIPE_PRICE_COACH,
-    "athletic_dept": settings.STRIPE_PRICE_ATHLETIC_DEPT,
+    "coach": settings.STRIPE_PRICE_COACH_MONTHLY or settings.STRIPE_PRICE_COACH,
+    "athletic_dept": settings.STRIPE_PRICE_ATHLETIC_MONTHLY or settings.STRIPE_PRICE_ATHLETIC_DEPT,
     "district": settings.STRIPE_PRICE_DISTRICT,
 }
 
@@ -31,6 +33,48 @@ ANNUAL_PRICE_MAP = {
     "athletic_dept": settings.STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL,
     "district": settings.STRIPE_PRICE_DISTRICT_ANNUAL,
 }
+
+
+def plan_for_price(price_id: Optional[str]) -> Optional[str]:
+    """Reverse lookup: which self-serve plan a Stripe price ID belongs to (monthly or
+    annual). Used by invoice.paid so the monthly reset follows what was actually
+    billed, even if checkout.session.completed has not been processed yet."""
+    if not price_id:
+        return None
+    for table in (PRICE_MAP, ANNUAL_PRICE_MAP):
+        for plan, pid in table.items():
+            if pid and pid == price_id:
+                return plan
+    return None
+
+
+def _invoice_price_ids(invoice) -> list:
+    """Price IDs on an invoice's line items. Handles both the classic
+    `line.price.id` shape and the newer `line.pricing.price_details.price` shape."""
+    out = []
+    lines = ((invoice or {}).get("lines") or {}).get("data") or []
+    for line in lines:
+        price = line.get("price")
+        if isinstance(price, dict) and price.get("id"):
+            out.append(price["id"])
+        elif isinstance(price, str):
+            out.append(price)
+        details = ((line.get("pricing") or {}).get("price_details") or {})
+        if details.get("price"):
+            out.append(details["price"])
+    return out
+
+
+def _invoice_subscription_id(invoice) -> Optional[str]:
+    """Subscription ID on an invoice, across Stripe API versions (top-level
+    `subscription`, or `parent.subscription_details.subscription` on newer versions)."""
+    sub = (invoice or {}).get("subscription")
+    if isinstance(sub, dict):
+        sub = sub.get("id")
+    if sub:
+        return sub
+    details = (((invoice or {}).get("parent") or {}).get("subscription_details") or {})
+    return details.get("subscription")
 
 
 def annual_available() -> bool:
@@ -94,14 +138,27 @@ async def create_checkout(body: CheckoutRequest, request: Request, user: User = 
     # dispute view) AND logged in our DB (queryable per org during a dispute).
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
+    # metadata: product_line + plan + the signed-in user's id (spec), plus org_id/tier,
+    # which the webhook keys on (credits live in the org wallet). allow_promotion_codes
+    # lets a coach TYPE a promo code at Stripe's hosted page; nothing is auto-applied
+    # and no code is shown in our UI. automatic_tax is deliberately NOT enabled (tax
+    # decision: no tax collection for now).
+    md = {
+        "product_line": "coachlenz", "plan": body.tier, "user_id": str(user.id),
+        "org_id": str(org.id), "tier": body.tier, "interval": interval, "client_ip": ip or "",
+    }
     session = stripe.checkout.Session.create(
         customer=customer_id,
         line_items=[{"price": price_id, "quantity": 1}],
         mode="subscription",
+        allow_promotion_codes=True,
         success_url=body.success_url,
         cancel_url=body.cancel_url,
-        metadata={"org_id": str(org.id), "tier": body.tier, "interval": interval, "client_ip": ip or ""},
-        subscription_data={"metadata": {"org_id": str(org.id), "interval": interval, "client_ip": ip or ""}},
+        metadata=md,
+        subscription_data={"metadata": {
+            "product_line": "coachlenz", "plan": body.tier, "user_id": str(user.id),
+            "org_id": str(org.id), "interval": interval, "client_ip": ip or "",
+        }},
     )
     db.add(PurchaseIPLog(
         organization_id=org.id, user_id=user.id, ip=ip, user_agent=(ua or "")[:400],
@@ -183,6 +240,27 @@ async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db
     return {"cycle": cycle, "eligible_orgs": len(orgs), "reset": reset, "skipped": skipped}
 
 
+async def _drop_to_free(db: AsyncSession, sub_id: str, status: str) -> None:
+    """Subscription ended: land the org on the free Live Game Logger tier.
+
+    A cancellation is NOT a trial. Setting is_trial=True regranted an active,
+    non-expiring trial to a churned customer (is_trial_active() is True whenever
+    is_trial is set and trial_ends_at is falsy), handing back trial features and a
+    fresh free-analysis slot. Downgrade with is_trial=False so plan_for() reports
+    'free' (Live Game Logger only, which never uses credits). The monthly INCLUDED
+    allotment is forfeited; PURCHASED credits are kept (services/credits.forfeit)."""
+    from backend.services import credits as credit_svc
+    await db.execute(update(Organization).where(Organization.stripe_subscription_id == sub_id).values(
+        stripe_subscription_status=status,
+        subscription_tier="trial",
+        is_trial=False,
+    ))
+    res = await db.execute(select(Organization).where(Organization.stripe_subscription_id == sub_id))
+    cancelled = res.scalar_one_or_none()
+    if cancelled:
+        await credit_svc.forfeit(db, cancelled.id)
+
+
 @router.post("/webhook")
 async def stripe_webhook(request: Request, stripe_signature: str = Header(None), db: AsyncSession = Depends(get_db)):
     payload = await request.body()
@@ -210,15 +288,26 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
 
     if et == "checkout.session.completed":
         from backend.services import credits as credit_svc
-        md = data.get("metadata", {})
+        md = data.get("metadata") or {}
         org_id = md.get("org_id")
-        if md.get("kind") == "credit_bundle":
-            # One-time credit bundle purchase. Credits never expire while active.
-            n = int(md.get("credits") or 0)
-            if org_id and n:
-                await credit_svc.add_credits(db, org_id, n, ref=data.get("id"))
+        bundle = md.get("bundle")
+        if data.get("mode") == "payment" or md.get("kind") == "credit_bundle" or bundle:
+            # One-time credit bundle purchase -> PURCHASED bucket (never expires while
+            # active). The credit COUNT is derived server-side from the bundle id
+            # (falling back to the legacy `credits` metadata for sessions created before
+            # this change), never trusted from the client. Only grant once Stripe says
+            # the payment actually cleared; a $0 total (100% promo) reports
+            # "no_payment_required", which is also a completed purchase.
+            if bundle in credit_svc.BUNDLES:
+                n = credit_svc.BUNDLES[bundle][0]
+            else:
+                n = int(md.get("credits") or 0)
+            paid = data.get("payment_status") in (None, "paid", "no_payment_required")
+            if org_id and n and paid:
+                await credit_svc.add_credits(db, org_id, n, ref=data.get("id"),
+                                             note=f"bundle:{bundle}" if bundle else "bundle")
         else:
-            tier = md.get("tier")
+            tier = md.get("plan") or md.get("tier")
             if org_id and tier:
                 # Subscription = cheap access. It grants NO purchased credits (those are
                 # bought in bundles), but it DOES fund a monthly `included` allotment
@@ -241,43 +330,44 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
     elif et == "customer.subscription.updated":
         sub_id = data["id"]
         status = data["status"]
-        await db.execute(update(Organization).where(Organization.stripe_subscription_id == sub_id).values(stripe_subscription_status=status))
+        if status in ("canceled", "incomplete_expired"):
+            # Terminal: same landing as customer.subscription.deleted (free Live Game
+            # Logger tier, monthly credits forfeited, purchased credits kept).
+            await _drop_to_free(db, sub_id, status)
+        else:
+            # active / trialing / past_due / unpaid / incomplete / paused: mirror Stripe.
+            # A cancel_at_period_end cancel from the Portal stays "active" until the
+            # period ends (the coach keeps what they paid for), then .deleted fires.
+            await db.execute(update(Organization).where(Organization.stripe_subscription_id == sub_id).values(stripe_subscription_status=status))
 
     elif et == "customer.subscription.deleted":
-        sub_id = data["id"]
-        # A cancellation is NOT a trial. Setting is_trial=True regranted an
-        # active, non-expiring trial to a churned customer (is_trial_active() is
-        # True whenever is_trial is set and trial_ends_at is falsy), handing back
-        # trial features and a fresh free-analysis slot. Downgrade to the free tier
-        # with is_trial=False so they land in a plainly expired state.
-        await db.execute(update(Organization).where(Organization.stripe_subscription_id == sub_id).values(
-            stripe_subscription_status="canceled",
-            subscription_tier="trial",
-            is_trial=False,
-        ))
-        # Credits are forfeited on cancellation.
-        from backend.services import credits as credit_svc
-        res = await db.execute(select(Organization).where(Organization.stripe_subscription_id == sub_id))
-        cancelled = res.scalar_one_or_none()
-        if cancelled:
-            await credit_svc.forfeit(db, cancelled.id)
+        await _drop_to_free(db, data["id"], "canceled")
 
-    elif et == "invoice.payment_succeeded":
+    elif et in ("invoice.paid", "invoice.payment_succeeded"):
+        # invoice.paid is the canonical renewal event; invoice.payment_succeeded is kept
+        # as an alias so an endpoint registered with the older event keeps working.
+        # Register only ONE of them in Stripe. Even if both arrive, the effects are
+        # safe: the monthly reset is a SET, and the referral worker is idempotent per
+        # invoice id.
         customer_id = data.get("customer")
-        if customer_id:
-            sub = data.get("subscription")
-            if sub:
-                job = Job(job_type="referral_credit", payload={"customer_id": customer_id, "invoice_id": data["id"]})
-                db.add(job)
-                # Renewal: reset the monthly `included` allotment for the new cycle (F1).
-                # No PURCHASED credits are granted here (those are bought in bundles).
-                # grant_monthly_allotment SETs (not adds), so the first invoice right
-                # after checkout is a harmless no-op.
-                from backend.services import credits as credit_svc
-                org_row = (await db.execute(select(Organization).where(
-                    Organization.stripe_customer_id == customer_id))).scalar_one_or_none()
-                if org_row:
-                    await credit_svc.grant_monthly_allotment(db, org_row.id, org_row.subscription_tier)
+        sub = _invoice_subscription_id(data)
+        if customer_id and sub:
+            job = Job(job_type="referral_credit", payload={"customer_id": customer_id, "invoice_id": data["id"]})
+            db.add(job)
+            # Renewal: RESET the monthly `included` bucket to the plan's allotment
+            # (Coach 9 / AD 29). Monthly credits do not roll over; PURCHASED credits
+            # are never touched here. grant_monthly_allotment SETs (not adds), so the
+            # first invoice right after checkout is a harmless no-op.
+            from backend.services import credits as credit_svc
+            org_row = (await db.execute(select(Organization).where(
+                Organization.stripe_customer_id == customer_id))).scalar_one_or_none()
+            if org_row:
+                # Prefer the plan actually billed on this invoice; fall back to the
+                # org's stored tier (e.g. a price not in the env maps).
+                plan = next((p for p in map(plan_for_price, _invoice_price_ids(data)) if p), None)
+                plan = plan or org_row.subscription_tier
+                if plan in credit_svc.MONTHLY_INCLUDED:
+                    await credit_svc.grant_monthly_allotment(db, org_row.id, plan)
 
     elif et == "invoice.payment_failed":
         customer_id = data.get("customer")

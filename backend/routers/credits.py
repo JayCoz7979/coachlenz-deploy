@@ -1,8 +1,10 @@
 """
 Analysis-credit wallet + bundle purchase. Credits are separate from the subscription,
 purchased in bundles, and never expire while the account is active. This is where a
-coach checks the balance and buys more. Bundles use one-time Stripe Checkout with
-inline price_data, so they need no pre-created Stripe products.
+coach checks the balance and buys more. Bundles use one-time (mode=payment) Stripe
+Checkout against pre-created Stripe prices whose IDs come from env only
+(STRIPE_PRICE_CREDITS_*). The credit COUNT per bundle stays server-side in
+services/credits.BUNDLES; the webhook derives it from the bundle id.
 """
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -22,6 +24,15 @@ from backend.config import settings
 stripe.api_key = settings.STRIPE_SECRET_KEY
 
 router = APIRouter(prefix="/credits", tags=["credits"])
+
+# Bundle id -> Stripe price ID, env-backed (never hardcoded). Keys match BUNDLES.
+BUNDLE_PRICE_MAP = {
+    "starter": settings.STRIPE_PRICE_CREDITS_STARTER,
+    "sideline": settings.STRIPE_PRICE_CREDITS_SIDELINE,
+    "season": settings.STRIPE_PRICE_CREDITS_SEASON,
+    "program": settings.STRIPE_PRICE_CREDITS_PROGRAM,
+    "department": settings.STRIPE_PRICE_CREDITS_DEPARTMENT,
+}
 
 
 @router.get("")
@@ -67,7 +78,10 @@ async def buy_bundle(body: BundleCheckout, request: Request,
                      db: AsyncSession = Depends(get_db)):
     if body.bundle not in credit_svc.BUNDLES:
         raise HTTPException(status_code=400, detail="Unknown credit bundle")
-    n, price_cents = credit_svc.BUNDLES[body.bundle]
+    n, _price_cents = credit_svc.BUNDLES[body.bundle]
+    price_id = BUNDLE_PRICE_MAP.get(body.bundle)
+    if not price_id:
+        raise HTTPException(status_code=400, detail="Credit bundle not configured")
 
     customer_id = org.stripe_customer_id
     if not customer_id:
@@ -76,19 +90,20 @@ async def buy_bundle(body: BundleCheckout, request: Request,
         await db.execute(update(Organization).where(Organization.id == org.id).values(stripe_customer_id=customer_id))
         await db.commit()
 
+    # allow_promotion_codes: a code can be TYPED on Stripe's hosted page (nothing is
+    # auto-applied or shown in our UI). automatic_tax deliberately NOT enabled.
+    # Metadata: product_line + bundle + signed-in user id (spec); org_id is what the
+    # webhook credits (the wallet is per org). `kind`/`credits` kept for continuity.
     session = stripe.checkout.Session.create(
         customer=customer_id,
         mode="payment",
-        line_items=[{
-            "quantity": 1,
-            "price_data": {
-                "currency": "usd",
-                "unit_amount": price_cents,
-                "product_data": {"name": f"{n} CoachLenz analysis credits ({body.bundle.title()} bundle)"},
-            },
-        }],
+        line_items=[{"price": price_id, "quantity": 1}],
+        allow_promotion_codes=True,
         success_url=body.success_url,
         cancel_url=body.cancel_url,
-        metadata={"org_id": str(org.id), "kind": "credit_bundle", "credits": str(n)},
+        metadata={
+            "product_line": "coachlenz", "bundle": body.bundle, "user_id": str(user.id),
+            "org_id": str(org.id), "kind": "credit_bundle", "credits": str(n),
+        },
     )
     return {"checkout_url": session.url}
