@@ -6,9 +6,16 @@ never expire while the account is active and are forfeited on cancellation. The 
 Live Game Logger never uses credits.
 
 Subscriptions are cheap access, not credits:
-  Coach  $9.99/mo ($99/yr)   one head coach + assistants, own credit wallet.
-  AD     $29.99/mo ($299/yr) all sports, unlimited seats, shared school pool with
-                             AD-set per-sport / per-coach caps.
+  Coach  $29.99/mo ($99/yr*)  one head coach + assistants, own credit wallet,
+                              30 included credits per month.
+  AD     $99.99/mo ($299/yr*) all sports, unlimited seats, 120 included credits per
+                              month in a shared school pool with AD-set per-sport /
+                              per-coach caps. Fair-use cap of 60-75 game breakdowns
+                              per year.
+  (*annual prices NOT yet updated for the 2026-11-29 monthly price change; pending
+   decision, tied to the separate Stripe wiring task.)
+  Deep film-grade analysis is not included in the monthly plans; it is bought as a
+  credit top-up.
 
 A deep film analysis spends a fixed number of credits by type (below), drawn from the
 org's wallet, and is refunded if the run fails.
@@ -28,8 +35,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # ── Subscription tiers (access only; credits are separate). Prices are reference for
 #    the UI; the actual charge is the Stripe price, which must be set to match. ──
 SUBSCRIPTION_TIERS = {
-    "coach": {"label": "Coach", "monthly_cents": 999, "annual_cents": 9900},
-    "athletic_dept": {"label": "Athletic Dept", "monthly_cents": 2999, "annual_cents": 29900},
+    "coach": {"label": "Coach", "monthly_cents": 2999, "annual_cents": 9900},
+    "athletic_dept": {"label": "Athletic Dept", "monthly_cents": 9999, "annual_cents": 29900},
 }
 
 # ── Credits per analysis (LOCKED). deep+grade basketball (60) is PROVISIONAL, pending
@@ -110,15 +117,14 @@ WELCOME_CREDITS = 0
 #    `split_spend` already draws `included` before `purchased`, so no spend/refund
 #    change is needed.
 #
-#    Numbers (Jay, 2026-09-23): Coach 9 covers exactly the cheapest billable run (a
-#    re-analysis or a minimum segment = SEGMENT_MIN_CREDITS), so the base fee delivers
-#    one small-but-real breakdown per cycle while staying margin-safe on $9.99. AD 29
-#    covers one full standard analysis per cycle (basketball 27 / football 29), which
-#    the $29.99 tier has the headroom for. A free FULL analysis on Coach was rejected:
-#    real full-game compute (~$8-13) would break the 50% floor at $9.99. The larger
-#    "visible monthly value" job is carried by the monthly recap (F3), which reuses
-#    analysis already run and costs nothing to produce.
-MONTHLY_INCLUDED = {"coach": 9, "athletic_dept": 29}
+#    Numbers (approved pricing change, 2026-11-29; supersedes the 2026-09-23 Coach 9 /
+#    AD 29 allotment): Coach $29.99/mo includes 30 credits, enough for one full
+#    standard analysis per cycle (flag 22 / basketball 27 / football 29). Athletic Dept
+#    $99.99/mo includes 120 credits in the shared school pool, subject to a fair-use
+#    cap of 60-75 game breakdowns per year. Deep film-grade analysis (55-60) is NOT
+#    included in the monthly plans; it is bought as a credit top-up. Monthly credits
+#    reset each cycle (no rollover) and are spent before purchased credits.
+MONTHLY_INCLUDED = {"coach": 30, "athletic_dept": 120}
 
 
 def max_cogs_at_floor(credits: int) -> float:

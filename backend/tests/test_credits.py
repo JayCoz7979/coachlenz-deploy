@@ -14,22 +14,21 @@ def test_split_spend_bucket_order_and_insufficient():
 
 def test_monthly_included_allotment_config_and_spend_order():
     # F1: the subscription funds a monthly `included` allotment (Jay, 2026-09-23).
-    assert C.MONTHLY_INCLUDED["coach"] == 9
-    assert C.MONTHLY_INCLUDED["athletic_dept"] == 29
+    # Updated 2026-11-29 (approved pricing change): Coach 30, Athletic Dept 120.
+    assert C.MONTHLY_INCLUDED["coach"] == 30
+    assert C.MONTHLY_INCLUDED["athletic_dept"] == 120
     # The allotment is spent BEFORE purchased credits, so it is used, not stranded.
-    assert C.split_spend(9, 100, 29) == (9, 20)       # 9 included first, then 20 purchased
-    assert C.split_spend(9, 100, 9) == (9, 0)         # a 9-credit draw comes entirely from included
+    assert C.split_spend(30, 100, 55) == (30, 25)     # 30 included first, then 25 purchased
+    assert C.split_spend(30, 100, 29) == (29, 0)      # a 29-credit draw comes entirely from included
 
 
 def test_allotment_sizing_matches_intent():
-    # Coach 9 covers exactly the cheapest billable run (re-analysis / segment floor),
-    # a small-but-real breakdown, but NOT a full standard analysis (22-29): margin-safe
-    # on $9.99. The bigger monthly visible-value job is F3 (the recap), not a free
-    # full analysis.
-    assert C.MONTHLY_INCLUDED["coach"] == C.SEGMENT_MIN_CREDITS
-    assert C.MONTHLY_INCLUDED["coach"] < min(C.STANDARD_CREDITS.values())
-    # AD 29 covers at least one full standard analysis per cycle (basketball 27 / football 29).
-    assert C.MONTHLY_INCLUDED["athletic_dept"] >= min(C.STANDARD_CREDITS.values())
+    # Coach 30 covers one full standard analysis of any sport (flag 22 / basketball 27 /
+    # football 29) per cycle, but not a deep film-grade run (55-60), which is a top-up.
+    assert C.MONTHLY_INCLUDED["coach"] >= max(C.STANDARD_CREDITS.values())
+    assert C.MONTHLY_INCLUDED["coach"] < min(C.DEEP_GRADE_CREDITS.values())
+    # AD 120 (shared school pool) covers several full standard analyses per cycle.
+    assert C.MONTHLY_INCLUDED["athletic_dept"] >= 4 * max(C.STANDARD_CREDITS.values())
 
 
 def test_segment_credits_are_prorated_and_margin_neutral():
@@ -97,8 +96,8 @@ def test_margin_verdict_bands():
 
 
 def test_subscription_tiers_are_access_only():
-    assert C.SUBSCRIPTION_TIERS["coach"]["monthly_cents"] == 999
-    assert C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"] == 2999
+    assert C.SUBSCRIPTION_TIERS["coach"]["monthly_cents"] == 2999
+    assert C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"] == 9999
     # No monthly credit grant exists in the model.
     assert not hasattr(C, "PLAN_MONTHLY_CREDITS")
     assert not hasattr(C, "grant_monthly")
