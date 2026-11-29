@@ -9,9 +9,12 @@ from backend.models.base import AsyncSessionLocal
 from backend.models.game import Game
 from backend.models.job import Job
 from backend.services.r2 import generate_presigned_download_url, save_local_file, _use_local
-from sqlalchemy import select, update
+from sqlalchemy import select, update, func
 
 logger = logging.getLogger(__name__)
+
+# Appended to a failed URL import's error so the coach knows the trial is intact.
+TRIAL_REFUND_NOTE = "This import did not use your trial game."
 
 
 def _friendly_download_error(raw: str) -> str:
@@ -71,6 +74,10 @@ class IngestWorker(BaseWorker):
             game.status = "error"
             game.error_message = (reason or "Film import failed after repeated attempts.")[:480]
             await db.commit()
+        # A URL import that never stored film gives its trial slot back. An
+        # uploaded file's game already has its film, so it is left alone.
+        if payload.get("source_url"):
+            await self._refund_failed_import(game_id)
 
     async def _ingest_uploaded_file(self, game_id: str) -> dict:
         try:
@@ -135,7 +142,35 @@ class IngestWorker(BaseWorker):
                     )
                 )
                 await db.commit()
+            # The film never arrived, so the import must not cost the trial
+            # game (login-gated Hudl, expired link, dead host). handle()'s
+            # failure is terminal for this job, so the slot cannot be refunded
+            # and then used by a retry of the same import.
+            await self._refund_failed_import(game_id)
             raise
+
+    async def _refund_failed_import(self, game_id: str) -> None:
+        """Refund the trial slot of a URL import that failed with no stored film.
+        Never raises: the game is already marked failed, and a refund error must
+        not hide the original import failure."""
+        from backend.services.trial import refund_failed_import_slot
+        try:
+            async with AsyncSessionLocal() as db:
+                refunded = await refund_failed_import_slot(db, game_id)
+                if refunded:
+                    await db.execute(
+                        update(Game).where(Game.id == game_id).values(
+                            error_message=func.concat(
+                                func.coalesce(Game.error_message, ""),
+                                " " + TRIAL_REFUND_NOTE,
+                            )
+                        )
+                    )
+                await db.commit()
+            if refunded:
+                logger.info(f"[ingest] game {game_id}: import failed, trial game slot refunded")
+        except Exception as e:
+            logger.warning(f"[ingest] game {game_id}: trial slot refund failed: {e}")
 
     async def _ingest_from_url_inner(self, game_id: str, source_url: str, source_type: str) -> dict:
         logger.info(f"[ingest] downloading {source_type} for game {game_id}")

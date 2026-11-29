@@ -75,3 +75,45 @@ def get_trial_days_remaining(org: Organization) -> int:
         return 0
     delta = to_naive_utc(org.trial_ends_at) - datetime.utcnow()
     return max(0, delta.days)
+
+
+async def refund_failed_import_slot(db, game_id) -> bool:
+    """Give back the trial slot a URL import reserved when the import failed
+    before any film was stored.
+
+    POST /ingest/url reserves the slot and inserts the game before the worker
+    fetches the film, because the worker needs a row to report into. If that
+    fetch fails (a login-gated Hudl film, an expired link, a dead host), the
+    coach is left with an empty `error` game and, without this, a spent trial.
+
+    Only refunds a game that is still marked `is_trial_game`, has no stored
+    film (`r2_key IS NULL`), and has no plays. The same statement clears
+    `is_trial_game`, so the refund happens once: a retry of this call, or a
+    later DELETE /games/{id} (which refunds trial games with no plays), cannot
+    hand back a second slot. Does not commit; the caller owns the transaction.
+    Returns True if a slot was refunded.
+    """
+    from sqlalchemy import select, func
+    from backend.models.game import Game
+    from backend.models.event import Event
+
+    plays = await db.scalar(
+        select(func.count()).select_from(Event).where(Event.game_id == game_id)
+    )
+    if plays:
+        return False
+    claimed = await db.execute(
+        update(Game)
+        .where(Game.id == game_id, Game.is_trial_game.is_(True), Game.r2_key.is_(None))
+        .values(is_trial_game=False)
+        .returning(Game.organization_id)
+    )
+    org_id = claimed.scalar_one_or_none()
+    if org_id is None:
+        return False
+    await db.execute(
+        update(Organization)
+        .where(Organization.id == org_id, Organization.trial_games_used > 0)
+        .values(trial_games_used=Organization.trial_games_used - 1)
+    )
+    return True
