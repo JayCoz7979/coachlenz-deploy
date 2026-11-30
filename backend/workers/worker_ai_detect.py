@@ -25,7 +25,9 @@ from backend.models.analysis_run import AnalysisRunArchive, ARCHIVE_EVENT_COLUMN
 from backend.models.game import Game
 from backend.models.job import Job
 from backend.models.usage import AnalysisUsage
-from backend.services.r2 import generate_presigned_download_url, _use_local, LOCAL_STORAGE_DIR
+from backend.services.r2 import (
+    generate_presigned_download_url, _use_local, LOCAL_STORAGE_DIR, R2_WORKER_PRESIGN_TTL_SECONDS,
+)
 from backend.services.agent_log import (
     log_agent_action, confidence_band,
     AGENT_NAME, AGENT_ROLE, HARD_FLOOR, ESCALATION_THRESHOLD,
@@ -35,10 +37,8 @@ from backend.log_redaction import redact, redact_tail, redact_head, redact_obj
 
 logger = logging.getLogger(__name__)
 
-# Internal worker presigned-GET lifetime. Long enough for one 5-minute ffmpeg window
-# plus a probe retry and clock skew; short enough that a leaked URL dies quickly.
-# A fresh URL is minted for EVERY ffmpeg/ffprobe call (never one per job).
-R2_WORKER_PRESIGN_TTL_SECONDS = 600
+# Worker presign TTL (600s) lives in backend/services/r2.py. A fresh URL is minted
+# for EVERY ffmpeg/ffprobe call (never one per job).
 
 
 class _R2Source:
@@ -1816,6 +1816,10 @@ class AiDetectWorker(BaseWorker):
 
     def _extract_frames(self, video_source: str, output_dir: str, duration_seconds: Optional[int]):
         """
+        DEAD CODE (no callers). Do NOT revive without per-segment URL minting: it
+        takes a single video_source string, so a presigned URL would be reused across
+        long-running ffmpeg passes and outlive the 600s worker TTL.
+
         Extract frames at scene changes, capturing each frame's REAL timestamp
         (parsed from ffmpeg showinfo). Returns a list of (path, time_seconds)
         sorted by time. Falls back to fixed-interval frames if scenes are sparse.

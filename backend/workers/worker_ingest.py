@@ -8,12 +8,13 @@ from backend.workers.base import BaseWorker
 from backend.models.base import AsyncSessionLocal
 from backend.models.game import Game
 from backend.models.job import Job
-from backend.services.r2 import generate_presigned_download_url, save_local_file, _use_local
+from backend.services.r2 import (
+    generate_presigned_download_url, save_local_file, _use_local, R2_WORKER_PRESIGN_TTL_SECONDS,
+)
 from backend.log_redaction import redact, redact_head
 from sqlalchemy import select, update
 
 # Internal worker presigned-GET lifetime (ffprobe/ffmpeg only; never player-facing).
-R2_WORKER_PRESIGN_TTL_SECONDS = 600
 
 logger = logging.getLogger(__name__)
 

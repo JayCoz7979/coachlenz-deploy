@@ -117,8 +117,10 @@ def test_exception_redacted_in_job_error_logger_and_sentry(monkeypatch, caplog):
 
 def test_worker_ttl_constants_are_600():
     from backend.workers import worker_ai_detect as d, worker_ingest as i
-    assert d.R2_WORKER_PRESIGN_TTL_SECONDS == 600
-    assert i.R2_WORKER_PRESIGN_TTL_SECONDS == 600
+    from backend.services import r2
+    assert r2.R2_WORKER_PRESIGN_TTL_SECONDS == 600
+    assert d.R2_WORKER_PRESIGN_TTL_SECONDS is r2.R2_WORKER_PRESIGN_TTL_SECONDS
+    assert i.R2_WORKER_PRESIGN_TTL_SECONDS is r2.R2_WORKER_PRESIGN_TTL_SECONDS
 
 
 def test_call_sites_use_constant_not_literals():
@@ -137,10 +139,12 @@ def test_player_and_upload_ttls_unchanged():
     assert "ExpiresIn=3600" in inspect.getsource(r2)
     assert settings.R2_PRESIGNED_EXPIRY_SECONDS == 86400
     root = os.path.dirname(os.path.dirname(__file__))
-    for rel in ("routers/games.py", "routers/clips.py", "routers/clip_playback.py"):
+    for rel in ("routers/games.py", "routers/clips.py", "services/playback.py"):
         p = os.path.join(root, rel)
-        if os.path.exists(p):
-            assert "R2_PRESIGNED_EXPIRY_SECONDS" not in open(p).read(), rel
+        assert os.path.exists(p), rel
+        src = open(p).read()
+        assert "R2_PRESIGNED_EXPIRY_SECONDS" not in src, rel
+        assert "expires_in=" not in src, rel
 
 
 # ── Fresh URL per ffmpeg/ffprobe call ─────────────────────────────────────
@@ -201,3 +205,67 @@ def test_detect_extract_failure_logs_no_signature(monkeypatch, tmp_path, caplog)
     _clean(" ".join(r.getMessage() for r in caplog.records))
     _clean(str(w._extract_diag))
     assert w._extract_diag["windows_failed"] >= 1
+
+
+def test_sentry_event_has_no_signed_url_from_frame_locals(monkeypatch):
+    """Real sentry_sdk client + capturing transport: raise from _probe_duration with a
+    signed URL in a frame local; the serialized event must contain no signature."""
+    import json
+    import sentry_sdk
+    from sentry_sdk.transport import Transport
+    from backend import observability
+    from backend.workers import worker_ai_detect as d
+
+    events = []
+
+    class CaptureTransport(Transport):
+        def capture_envelope(self, envelope):
+            for item in envelope.items:
+                if item.payload.json is not None:
+                    events.append(item.payload.json)
+
+    signed = ("https://h.invalid/games/g1/film.mp4?X-Amz-Credential=FAKECRED%2F20260101"
+              "&X-Amz-Signature=FAKESIGNATURE123")
+    monkeypatch.setattr(observability.settings, "SENTRY_DSN", "https://fake@example.invalid/1", raising=False)
+    monkeypatch.setattr(observability, "_initialized", False)
+    captured_kwargs = {}
+    real_init = sentry_sdk.init
+
+    def spy_init(**kw):
+        captured_kwargs.update(kw)
+        kw["transport"] = CaptureTransport
+        return real_init(**kw)
+
+    monkeypatch.setattr(observability.sentry_sdk, "init", spy_init)
+    observability.init_sentry("test")
+    assert captured_kwargs.get("include_local_variables") is False
+    try:
+        w = d.AiDetectWorker.__new__(d.AiDetectWorker)
+
+        async def boom(*a, **k):
+            raise RuntimeError(f"ffprobe failed for {signed}")
+
+        monkeypatch.setattr(d.asyncio, "create_subprocess_exec", boom)
+        w = d.AiDetectWorker.__new__(d.AiDetectWorker)
+        try:
+            asyncio.run(w._probe_duration(d._R2Source("games/g1/film.mp4"), None))
+        except Exception as e:
+            observability.capture(e)
+        sentry_sdk.flush()
+    finally:
+        sentry_sdk.get_client().close()
+    assert events
+    blob = json.dumps(events)
+    assert "FAKESIGNATURE123" not in blob and "FAKECRED" not in blob
+
+
+def test_scrub_sentry_event_redacts_vars_threads_breadcrumbs():
+    frame = {"vars": {"url": URL, "n": 1}, "context_line": f"x = '{URL}'"}
+    ev = {
+        "exception": {"values": [{"value": "v", "stacktrace": {"frames": [dict(frame)]}}]},
+        "threads": {"values": [{"stacktrace": {"frames": [dict(frame)]}}]},
+        "breadcrumbs": {"values": [{"message": URL, "data": {"u": URL}}]},
+    }
+    out = lr.scrub_sentry_event(ev)
+    _clean(str(out))
+    assert out["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"]["n"] == 1

@@ -108,12 +108,37 @@ def install_log_redaction() -> None:
                 h.addFilter(RedactingFilter())
 
 
+def _scrub_frames(stacktrace: Any) -> None:
+    for fr in (stacktrace or {}).get("frames") or []:
+        if fr.get("vars"):
+            fr["vars"] = redact_obj(fr["vars"])
+        for k in ("context_line",):
+            if fr.get(k):
+                fr[k] = redact(fr[k])
+        for k in ("pre_context", "post_context"):
+            if fr.get(k):
+                fr[k] = [redact(x) for x in fr[k]]
+
+
 def scrub_sentry_event(event: dict, hint: Any = None) -> dict:
-    """Sentry ``before_send``: redact exception values and messages."""
+    """Sentry ``before_send``: redact exception values/messages, stack-frame local
+    variables, threads and breadcrumbs. (init_sentry also disables local variable
+    capture; this is the second layer.)"""
     try:
         for exc in (event.get("exception") or {}).get("values") or []:
             if exc.get("value"):
                 exc["value"] = redact(exc["value"])
+            _scrub_frames(exc.get("stacktrace"))
+        for th in (event.get("threads") or {}).get("values") or []:
+            _scrub_frames(th.get("stacktrace"))
+        crumbs = event.get("breadcrumbs")
+        if isinstance(crumbs, dict):
+            crumbs = crumbs.get("values")
+        for b in crumbs or []:
+            if b.get("message"):
+                b["message"] = redact(b["message"])
+            if b.get("data"):
+                b["data"] = redact_obj(b["data"])
         if event.get("message"):
             event["message"] = redact(event["message"])
         lm = event.get("logentry")
@@ -121,6 +146,8 @@ def scrub_sentry_event(event: dict, hint: Any = None) -> dict:
             for k in ("message", "formatted"):
                 if lm.get(k):
                     lm[k] = redact(lm[k])
+            if lm.get("params"):
+                lm["params"] = redact_obj(lm["params"])
     except Exception:
         pass
     return event

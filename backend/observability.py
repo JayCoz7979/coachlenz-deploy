@@ -31,6 +31,7 @@ def init_sentry(component: str) -> None:
         dsn=settings.SENTRY_DSN,
         traces_sample_rate=0.1,
         environment=settings.ENVIRONMENT,
+        include_local_variables=False,  # frame locals (e.g. `url`) carry signed URLs
         before_send=scrub_sentry_event,  # strip signed URLs from exception text
     )
     sentry_sdk.set_tag("component", component)
