@@ -184,3 +184,80 @@ def test_refund_after_reset_does_not_roll_over_monthly_credits():
     # belonged to a finished cycle, so only the purchased part is returned.
     assert C.refund_split(30, 25, reset_since_spend=True) == (0, 25)
     assert C.refund_split(0, 29, reset_since_spend=True) == (0, 29)
+
+
+# ── Annual subscribers (Jason, 2026-11-29): the same monthly allotment (Coach 30,
+#    AD 120 shared pool) is granted and reset EVERY MONTH, not given as a yearly pool. ──
+
+def test_annual_reset_due_once_per_month_and_never_for_monthly_subs():
+    assert C.annual_reset_due("annual", None, "2026-12") is True
+    assert C.annual_reset_due("annual", "2026-12", "2026-12") is False   # already this month
+    assert C.annual_reset_due("annual", "2026-11", "2026-12") is True    # new month
+    # Monthly subs are reset by their monthly invoice, never by the annual sweep.
+    assert C.annual_reset_due("monthly", None, "2026-12") is False
+    assert C.annual_reset_due(None, None, "2026-12") is False
+
+
+def test_annual_subscribers_get_monthly_allotment_not_a_yearly_pool(monkeypatch):
+    from datetime import datetime
+    for tier, allot in C.MONTHLY_INCLUDED.items():
+        row = _wallet(monkeypatch, included=0, purchased=50)
+        db = _FakeDB()
+        asyncio.run(C.grant_monthly_allotment(db, "org", tier))       # annual checkout
+        assert row.included == allot                                  # one month, not 12x
+        last = C.allotment_cycle(datetime(2026, 11, 29))
+        for i in range(12):                                           # the next 12 months
+            cycle = C.allotment_cycle(datetime(2026 + (11 + i) // 12, (11 + i) % 12 + 1, 1))
+            assert asyncio.run(C.spend(db, "org", 9, ref=f"job-{i}"))
+            assert row.included == allot - 9                          # partly used
+            assert C.annual_reset_due("annual", last, cycle)
+            asyncio.run(C.grant_monthly_allotment(db, "org", tier))
+            last = cycle
+            assert row.included == allot                              # reset, no rollover
+            assert not C.annual_reset_due("annual", last, cycle)      # no 2nd reset this month
+        assert last == "2027-11"
+        assert row.purchased == 50                                    # bundles untouched
+
+
+def test_annual_reset_helper_skips_when_month_already_reset(monkeypatch):
+    from backend.routers import billing as B
+
+    grants = []
+
+    async def _grant(db, org_id, tier):
+        grants.append(tier)
+
+    monkeypatch.setattr(C, "grant_monthly_allotment", _grant)
+
+    class _Res:
+        def __init__(self, hit):
+            self.hit = hit
+
+        def scalar_one_or_none(self):
+            return 1 if self.hit else None
+
+    class _DB(_FakeDB):
+        def __init__(self, hit):
+            super().__init__()
+            self.hit = hit
+
+        async def execute(self, *_a, **_k):
+            return _Res(self.hit)
+
+    # Not reset yet this month -> reset to the monthly allotment + record the marker.
+    db = _DB(hit=False)
+    assert asyncio.run(B._reset_annual_allotment(db, "org", "coach", "annual", "2026-12"))
+    assert grants == ["coach"] and len(db.added) == 1
+    # Already reset this month (checkout, cron, or yearly invoice) -> no second refill.
+    db = _DB(hit=True)
+    assert not asyncio.run(B._reset_annual_allotment(db, "org", "coach", "annual", "2026-12"))
+    assert grants == ["coach"] and db.added == []
+    # Checkout already granted -> only the month marker is written, no second grant.
+    db = _DB(hit=False)
+    assert asyncio.run(B._reset_annual_allotment(db, "org", "athletic_dept", "annual",
+                                                 "2026-12", already_granted=True))
+    assert grants == ["coach"] and len(db.added) == 1
+    # Monthly subscribers are never touched by the annual path.
+    db = _DB(hit=False)
+    assert not asyncio.run(B._reset_annual_allotment(db, "org", "coach", "monthly", "2026-12"))
+    assert grants == ["coach"]

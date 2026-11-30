@@ -132,6 +132,39 @@ async def billing_status(org: Organization = Depends(get_current_org)):
         "annual_available": annual_available(),
     }
 
+async def _last_reset_cycle(db: AsyncSession, org_id, cycle: str) -> Optional[str]:
+    """`cycle` if this org's included allotment was already reset this month, else None."""
+    from backend.models.agent_log import AgentLog
+    hit = (await db.execute(select(AgentLog.id).where(
+        AgentLog.organization_id == org_id,
+        AgentLog.phase == "allotment_reset",
+        AgentLog.detail["cycle"].as_string() == cycle,
+    ).limit(1))).scalar_one_or_none()
+    return cycle if hit else None
+
+
+async def _reset_annual_allotment(db: AsyncSession, org_id, tier: Optional[str],
+                                  interval: Optional[str], cycle: str,
+                                  already_granted: bool = False) -> bool:
+    """Monthly reset of an ANNUAL subscriber's included credits (Coach 30, AD 120),
+    at most once per calendar month, recorded with an agent_logs marker. Annual subs
+    get the monthly allotment every month, never a yearly pool. Returns True if this
+    call reset (or, with already_granted, just marked) the cycle. Does not commit."""
+    from backend.services import credits as credit_svc
+    from backend.models.agent_log import AgentLog
+    last = await _last_reset_cycle(db, org_id, cycle)
+    if not credit_svc.annual_reset_due(interval, last, cycle):
+        return False
+    if not already_granted:
+        await credit_svc.grant_monthly_allotment(db, org_id, tier)
+    db.add(AgentLog(
+        organization_id=org_id, agent_name="Billing", agent_role="billing",
+        phase="allotment_reset", action=f"Annual included allotment reset for {cycle}",
+        level="success", detail={"cycle": cycle, "tier": tier},
+    ))
+    return True
+
+
 @router.post("/allotment/run-monthly")
 async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db)):
     """Cron-driven monthly reset of the INCLUDED credit allotment for ANNUAL subscribers.
@@ -142,18 +175,21 @@ async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db
     (purchased credits are never touched), idempotent per calendar month via an
     agent_logs marker so a re-run never double-resets. Guarded by RECAP_CRON_SECRET
     (?key=); dormant until that secret is set. Monthly subs are intentionally excluded
-    here so their allotment is not reset twice a cycle."""
+    here so their allotment is not reset twice a cycle.
+
+    Annual subs get the SAME monthly allotment (Coach 30, AD 120 shared pool) reset
+    every month, never a yearly pool (Jason, 2026-11-29). Checkout and the yearly
+    renewal invoice record the same monthly marker, so this sweep never refills an
+    annual sub a second time in the month they subscribed or renewed."""
     import hmac
     from datetime import datetime as _dt
     from backend.services import credits as credit_svc
-    from backend.models.agent_log import AgentLog
 
     if not (settings.RECAP_CRON_SECRET and key
             and hmac.compare_digest(key, settings.RECAP_CRON_SECRET)):
         raise HTTPException(status_code=403, detail="forbidden")
 
-    cycle = _dt.utcnow().strftime("%Y-%m")
-    cycle_marker = AgentLog.detail["cycle"].as_string()
+    cycle = credit_svc.allotment_cycle(_dt.utcnow())
 
     orgs = (await db.execute(select(Organization).where(
         Organization.subscription_tier.in_(["coach", "athletic_dept"]),
@@ -163,20 +199,10 @@ async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db
 
     reset, skipped = 0, 0
     for row in orgs:
-        already = (await db.execute(select(AgentLog.id).where(
-            AgentLog.organization_id == row.id,
-            AgentLog.phase == "allotment_reset",
-            cycle_marker == cycle,
-        ).limit(1))).scalar_one_or_none()
-        if already:
+        if not await _reset_annual_allotment(db, row.id, row.subscription_tier,
+                                             row.billing_interval, cycle):
             skipped += 1
             continue
-        await credit_svc.grant_monthly_allotment(db, row.id, row.subscription_tier)
-        db.add(AgentLog(
-            organization_id=row.id, agent_name="Billing", agent_role="billing",
-            phase="allotment_reset", action=f"Annual included allotment reset for {cycle}",
-            level="success", detail={"cycle": cycle, "tier": row.subscription_tier},
-        ))
         await db.commit()
         reset += 1
 
@@ -237,6 +263,14 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
                     **({"stripe_customer_id": data.get("customer")} if data.get("customer") else {}),
                 ))
                 await credit_svc.grant_monthly_allotment(db, org_id, tier)
+                if interval == "annual":
+                    # Annual subs get the MONTHLY allotment (not a yearly pool). Mark
+                    # this month as granted so the monthly cron doesn't refill it again
+                    # before next month.
+                    from datetime import datetime as _dt
+                    await _reset_annual_allotment(
+                        db, org_id, tier, interval,
+                        credit_svc.allotment_cycle(_dt.utcnow()), already_granted=True)
 
     elif et == "customer.subscription.updated":
         sub_id = data["id"]
@@ -275,10 +309,18 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
                 # untouched and carry into the new cycle.
                 # grant_monthly_allotment SETs (not adds), so the first invoice right
                 # after checkout is a harmless no-op.
+                # ANNUAL subs: the yearly invoice is NOT a yearly pool. It resets to the
+                # same monthly allotment, and only if this month's reset hasn't already
+                # happened (checkout or the monthly cron); otherwise it is skipped.
                 from backend.services import credits as credit_svc
                 org_row = (await db.execute(select(Organization).where(
                     Organization.stripe_customer_id == customer_id))).scalar_one_or_none()
-                if org_row:
+                if org_row and (org_row.billing_interval or "monthly") == "annual":
+                    from datetime import datetime as _dt
+                    await _reset_annual_allotment(
+                        db, org_row.id, org_row.subscription_tier, org_row.billing_interval,
+                        credit_svc.allotment_cycle(_dt.utcnow()))
+                elif org_row:
                     await credit_svc.grant_monthly_allotment(db, org_row.id, org_row.subscription_tier)
 
     elif et == "invoice.payment_failed":

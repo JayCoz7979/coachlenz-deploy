@@ -17,7 +17,9 @@ Subscriptions are cheap access, not credits:
                               month in a shared school pool with AD-set per-sport /
                               per-coach caps. Fair-use cap of 60-75 game breakdowns
                               per year.
-  Annual = monthly x10 ("2 months free"), approved by Jason 2026-11-29.
+  Annual = monthly x10 ("2 months free"), approved by Jason 2026-11-29. Annual
+  subscribers get the same included credits granted and reset EVERY MONTH (Coach 30,
+  AD 120), not a yearly pool (Jason, 2026-11-29). See annual_reset_due().
   Deep film-grade analysis is not included in the monthly plans; it is bought as a
   credit top-up.
 
@@ -181,6 +183,26 @@ def refund_split(inc_back: int, pur_back: int, reset_since_spend: bool) -> Tuple
     spend. Otherwise those monthly credits belong to a cycle that already ended, and
     returning them would roll them over on top of the fresh allotment."""
     return (0 if reset_since_spend else max(0, inc_back), max(0, pur_back))
+
+
+def allotment_cycle(now) -> str:
+    """Pure: the monthly allotment cycle key ("YYYY-MM") for a datetime."""
+    return now.strftime("%Y-%m")
+
+
+def annual_reset_due(billing_interval: Optional[str], last_reset_cycle: Optional[str],
+                     cycle: str) -> bool:
+    """Pure: does an org's `included` bucket need its monthly reset for `cycle`?
+
+    Annual subscribers (Jason, 2026-11-29) get the SAME monthly allotment as monthly
+    subscribers (Coach 30, AD 120 shared pool), granted and reset EVERY MONTH. There is
+    no yearly pool (never 12x up front). Their invoice fires only once a year, so the
+    monthly cron drives the reset, at most once per calendar month. Monthly
+    subscribers are never due here: their monthly invoice drives the reset, and the
+    cron would otherwise reset them twice a cycle."""
+    if (billing_interval or "monthly").strip().lower() != "annual":
+        return False
+    return last_reset_cycle != cycle
 
 
 async def _row(db: AsyncSession, org_id, *, lock: bool = False):
