@@ -137,6 +137,10 @@ WELCOME_CREDITS = 0
 #    cap of 60 to 75 games per year (warning only, never blocks; services/fair_use.py). Deep analysis is paid with credit bundles: a deep
 #    run (55-60) never draws included credits (purchased_only). Monthly credits reset
 #    each cycle (no rollover) and are spent before purchased credits on standard runs.
+#
+#    Keyed by TIER (org.subscription_tier), NOT by Stripe price ID. Decision (Jason,
+#    2026-11-30, HOLD released): there are no paying subscribers today, so every
+#    subscriber gets the new amounts for their tier. No migration or grandfathering.
 MONTHLY_INCLUDED = {"coach": 30, "athletic_dept": 120}
 
 

@@ -380,3 +380,11 @@ def test_verify_stripe_prices_expects_all_four_prices():
     assert round(got["STRIPE_PRICE_ATHLETIC_DEPT"][0] * 100) == C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"]
     assert got["STRIPE_PRICE_COACH_ANNUAL"][0] * 100 == C.SUBSCRIPTION_TIERS["coach"]["annual_cents"]
     assert got["STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL"][0] * 100 == C.SUBSCRIPTION_TIERS["athletic_dept"]["annual_cents"]
+
+
+def test_included_credits_are_keyed_by_tier_not_price_id():
+    # HOLD released (Jason, 2026-11-30): no paying subscribers today, so credits stay
+    # keyed by tier name. No migration or grandfathering by Stripe price ID.
+    assert set(C.MONTHLY_INCLUDED) == {"coach", "athletic_dept"}
+    assert set(C.MONTHLY_INCLUDED) == set(C.SUBSCRIPTION_TIERS)
+    assert not any(k.startswith("price_") for k in C.MONTHLY_INCLUDED)
