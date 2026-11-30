@@ -1,9 +1,14 @@
 """
 Analysis credits (LOCKED pricing model).
 
-Credits are SEPARATE from the subscription and are 100% purchased in bundles. They
-never expire while the account is active and are forfeited on cancellation. The free
-Live Game Logger never uses credits.
+Two credit buckets (rollover rules approved by Jason 2026-11-29):
+  included   the plan's monthly credits (Coach 30, AD 120 shared pool). RESET to the
+             plan amount each billing cycle: unused credits do NOT roll over, and they
+             are dropped on cancellation.
+  purchased  credits bought in bundles. They ROLL OVER: a cycle reset never touches
+             them, they do not expire, and they are kept if the org cancels.
+Spending draws `included` first, then `purchased`. The free Live Game Logger never
+uses credits.
 
 Subscriptions are cheap access, not credits:
   Coach  $29.99/mo ($299/yr)  one head coach + assistants, own credit wallet,
@@ -161,6 +166,23 @@ def split_spend(included: int, purchased: int, n: int) -> Optional[Tuple[int, in
     return (from_inc, n - from_inc)
 
 
+def reset_included(included: int, target: int) -> int:
+    """Pure: the `included` bucket after a billing-cycle reset. Leftover monthly
+    credits from the ending cycle are discarded (no rollover) and the bucket is SET to
+    the plan amount. Purchased credits are not an input: a reset never touches them."""
+    return max(0, int(target or 0))
+
+
+def refund_split(inc_back: int, pur_back: int, reset_since_spend: bool) -> Tuple[int, int]:
+    """Pure: how much of a failed run's spend goes back to each bucket.
+
+    Purchased credits always come back. Included credits come back only if the
+    `included` bucket has NOT been reset (new cycle) or forfeited (cancel) since the
+    spend. Otherwise those monthly credits belong to a cycle that already ended, and
+    returning them would roll them over on top of the fresh allotment."""
+    return (0 if reset_since_spend else max(0, inc_back), max(0, pur_back))
+
+
 async def _row(db: AsyncSession, org_id, *, lock: bool = False):
     from backend.models.credits import OrgCredits
     q = select(OrgCredits).where(OrgCredits.organization_id == org_id)
@@ -201,8 +223,8 @@ async def _ensure(db: AsyncSession, org_id):
 
 async def add_credits(db: AsyncSession, org_id, n: int, ref: Optional[str] = None,
                       note: str = "bundle") -> None:
-    """Add purchased credits (never expire while active). Idempotent per stripe session
-    via `ref`."""
+    """Add purchased bundle credits. They roll over: cycle resets never touch them and
+    they do not expire. Idempotent per stripe session via `ref`."""
     from backend.models.credits import CreditLedger
     if n <= 0:
         return
@@ -228,16 +250,18 @@ async def grant_welcome(db: AsyncSession, org_id) -> None:
 async def grant_monthly_allotment(db: AsyncSession, org_id, tier: Optional[str]) -> None:
     """Set the org's INCLUDED bucket to this tier's monthly allotment (F1).
 
-    RESET semantics (set, not add) so the allotment refreshes each cycle and never
-    stacks. Call on subscription activation AND each renewal (invoice.payment_succeeded);
-    because it is a SET, the first-invoice-after-checkout case is a harmless no-op.
-    PURCHASED credits are never touched here. No-op for a tier with no allotment."""
+    RESET semantics (set, not add): unused monthly credits from the ending cycle do
+    NOT roll over, and the allotment never stacks. Call on subscription activation AND
+    each renewal (invoice.payment_succeeded); because it is a SET, the
+    first-invoice-after-checkout case is a harmless no-op. PURCHASED (bundle) credits
+    are never touched here, so they roll over. No-op for a tier with no allotment."""
     target = MONTHLY_INCLUDED.get((tier or "").strip().lower(), 0)
     row = await _ensure(db, org_id)
-    if row.included == target:
+    new_inc = reset_included(row.included, target)
+    if row.included == new_inc:
         return
-    delta = target - row.included
-    row.included = target
+    delta = new_inc - row.included
+    row.included = new_inc
     db.add(_ledger(org_id, "allotment", delta, delta, 0, note=f"monthly included ({tier})"))
 
 
@@ -269,9 +293,18 @@ async def refund_for_job(db: AsyncSession, ref: str) -> None:
         CreditLedger.kind == "refund", CreditLedger.ref == ref).limit(1))
     if already.scalar_one_or_none():
         return
+    # Was the included bucket reset (new cycle) or forfeited (cancel) after this spend?
+    # If so, the included part of the spend belonged to a finished cycle and is not
+    # returned (no rollover). The purchased part always comes back.
+    reset_since = False
+    if spent.included_delta:
+        later = await db.execute(select(CreditLedger.id).where(
+            CreditLedger.organization_id == spent.organization_id,
+            CreditLedger.kind.in_(("allotment", "forfeit")),
+            CreditLedger.created_at > spent.created_at).limit(1))
+        reset_since = later.scalar_one_or_none() is not None
     row = await _ensure(db, org_id=spent.organization_id)
-    inc_back = -spent.included_delta
-    pur_back = -spent.purchased_delta
+    inc_back, pur_back = refund_split(-spent.included_delta, -spent.purchased_delta, reset_since)
     row.included += inc_back
     row.purchased += pur_back
     db.add(_ledger(spent.organization_id, "refund", inc_back + pur_back, inc_back, pur_back,

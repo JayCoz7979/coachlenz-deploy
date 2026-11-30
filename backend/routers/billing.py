@@ -213,7 +213,7 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
         md = data.get("metadata", {})
         org_id = md.get("org_id")
         if md.get("kind") == "credit_bundle":
-            # One-time credit bundle purchase. Credits never expire while active.
+            # One-time credit bundle purchase. Bundle credits roll over and never expire.
             n = int(md.get("credits") or 0)
             if org_id and n:
                 await credit_svc.add_credits(db, org_id, n, ref=data.get("id"))
@@ -255,7 +255,8 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
             subscription_tier="trial",
             is_trial=False,
         ))
-        # Credits are forfeited on cancellation.
+        # Cancellation drops only the monthly `included` credits; purchased bundle
+        # credits are kept.
         from backend.services import credits as credit_svc
         res = await db.execute(select(Organization).where(Organization.stripe_subscription_id == sub_id))
         cancelled = res.scalar_one_or_none()
@@ -270,7 +271,8 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
                 job = Job(job_type="referral_credit", payload={"customer_id": customer_id, "invoice_id": data["id"]})
                 db.add(job)
                 # Renewal: reset the monthly `included` allotment for the new cycle (F1).
-                # No PURCHASED credits are granted here (those are bought in bundles).
+                # Unused monthly credits do not roll over. PURCHASED bundle credits are
+                # untouched and carry into the new cycle.
                 # grant_monthly_allotment SETs (not adds), so the first invoice right
                 # after checkout is a harmless no-op.
                 from backend.services import credits as credit_svc

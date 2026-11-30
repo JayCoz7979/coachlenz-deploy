@@ -176,12 +176,12 @@ export default function BillingPage() {
                   coach sees what the base subscription funds each cycle. */}
               {(credits.monthly_allotment > 0 || credits.included > 0) && (
                 <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 8, display: 'flex', gap: 16, flexWrap: 'wrap' as const }}>
-                  <span><strong style={{ color: 'var(--green3)' }}>{credits.included ?? 0}</strong> included this month{credits.monthly_allotment > 0 ? ` (your plan refreshes to ${credits.monthly_allotment} each renewal)` : ''}</span>
-                  <span><strong style={{ color: 'var(--green3)' }}>{credits.purchased ?? 0}</strong> purchased (yours, kept even if you cancel)</span>
+                  <span><strong style={{ color: 'var(--green3)' }}>{credits.included ?? 0}</strong> included this cycle{credits.monthly_allotment > 0 ? ` (resets to ${credits.monthly_allotment} each renewal; unused credits don't roll over)` : ''}</span>
+                  <span><strong style={{ color: 'var(--green3)' }}>{credits.purchased ?? 0}</strong> purchased (roll over, never expire, kept even if you cancel)</span>
                 </div>
               )}
               <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 14 }}>
-                Purchased credits never expire while your subscription is active. Standard football is {credits.analysis_costs?.standard?.football ?? 29} credits, deep + grade is {credits.analysis_costs?.deep_grade?.football ?? 55}. Regenerating a report from an analysis you already ran is free; re-analyzing the film runs a new analysis at full price. The Live Game Logger is always free.
+                Monthly plan credits are used first and reset each billing cycle with no rollover. Purchased credits roll over and never expire. Standard football is {credits.analysis_costs?.standard?.football ?? 29} credits, deep + grade is {credits.analysis_costs?.deep_grade?.football ?? 55}. Regenerating a report from an analysis you already ran is free; re-analyzing the film runs a new analysis at full price. The Live Game Logger is always free.
               </div>
               <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' as const }}>
                 {(credits.bundles || []).map((b: any) => (
@@ -200,7 +200,7 @@ export default function BillingPage() {
           )}
 
           <p style={{ fontSize: 11, color: 'var(--text3)', textAlign: 'center' }}>
-            Purchased credits are separate, never expire while your account is active, and stay yours if you cancel (only the monthly included allotment resets). The Live Game Logger is always free.
+            Monthly plan credits reset each billing cycle and don't roll over. Purchased credits roll over, never expire, and stay yours if you cancel. The Live Game Logger is always free.
             {!annualAvailable && (
               <>{' '}<a href={`mailto:${SALES_EMAIL}`} style={{ color: 'var(--green3)' }}>Contact us</a> for annual billing.</>
             )}

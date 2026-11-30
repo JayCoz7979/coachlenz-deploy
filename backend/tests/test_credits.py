@@ -2,6 +2,9 @@
 Analysis-credit model (pure): locked per-analysis credit costs, bundle catalog, the
 spend bucket math, and the 50% margin-floor helper.
 """
+import asyncio
+from types import SimpleNamespace
+
 from backend.services import credits as C
 
 
@@ -106,3 +109,78 @@ def test_subscription_tiers_are_access_only():
     # No monthly credit grant exists in the model.
     assert not hasattr(C, "PLAN_MONTHLY_CREDITS")
     assert not hasattr(C, "grant_monthly")
+
+
+# ── Rollover rules (Jason, 2026-11-29): monthly plan credits reset each cycle with no
+#    rollover; purchased bundle credits roll over and never expire at cycle reset. ──
+
+class _FakeDB:
+    def __init__(self):
+        self.added = []
+
+    def add(self, obj):
+        self.added.append(obj)
+
+
+def _wallet(monkeypatch, included, purchased):
+    row = SimpleNamespace(included=included, purchased=purchased)
+
+    async def _ensure(db, org_id):
+        return row
+
+    async def _row(db, org_id, lock=False):
+        return row
+
+    monkeypatch.setattr(C, "_ensure", _ensure)
+    monkeypatch.setattr(C, "_row", _row)
+    return row
+
+
+def test_reset_included_is_a_set_not_an_add():
+    assert C.reset_included(12, 30) == 30     # unused 12 do NOT roll over to 42
+    assert C.reset_included(0, 120) == 120
+    assert C.reset_included(120, 120) == 120  # never stacks
+    assert C.reset_included(7, 0) == 0        # no allotment for the tier
+
+
+def test_monthly_credits_reset_without_rollover(monkeypatch):
+    for tier, allot in C.MONTHLY_INCLUDED.items():
+        row = _wallet(monkeypatch, included=allot, purchased=0)
+        db = _FakeDB()
+        asyncio.run(C.spend(db, "org", 9, ref="job-1"))       # partly used this cycle
+        assert row.included == allot - 9
+        asyncio.run(C.grant_monthly_allotment(db, "org", tier))  # renewal
+        assert row.included == allot                         # back to plan, not allot + leftover
+        asyncio.run(C.grant_monthly_allotment(db, "org", tier))  # duplicate renewal event
+        assert row.included == allot                         # still no stacking
+
+
+def test_purchased_credits_roll_over_across_cycle_resets(monkeypatch):
+    row = _wallet(monkeypatch, included=30, purchased=0)
+    db = _FakeDB()
+    asyncio.run(C.add_credits(db, "org", 100))               # bundle, no ref -> no dup query
+    assert row.purchased == 100
+    for _ in range(3):                                       # three renewals in a row
+        asyncio.run(C.grant_monthly_allotment(db, "org", "coach"))
+        assert row.purchased == 100                          # never expire at reset
+        assert row.included == 30
+    # Spending uses monthly credits first, so the bundle balance is preserved longest.
+    asyncio.run(C.spend(db, "org", 55, ref="job-2"))
+    assert (row.included, row.purchased) == (0, 75)
+    asyncio.run(C.grant_monthly_allotment(db, "org", "coach"))
+    assert (row.included, row.purchased) == (30, 75)         # leftover purchased carries over
+
+
+def test_cancel_drops_monthly_but_keeps_purchased(monkeypatch):
+    row = _wallet(monkeypatch, included=120, purchased=40)
+    asyncio.run(C.forfeit(_FakeDB(), "org"))
+    assert (row.included, row.purchased) == (0, 40)
+
+
+def test_refund_after_reset_does_not_roll_over_monthly_credits():
+    # Same cycle: the whole spend comes back to its original buckets.
+    assert C.refund_split(30, 25, reset_since_spend=False) == (30, 25)
+    # The included bucket was reset/forfeited after the spend: those monthly credits
+    # belonged to a finished cycle, so only the purchased part is returned.
+    assert C.refund_split(30, 25, reset_since_spend=True) == (0, 25)
+    assert C.refund_split(0, 29, reset_since_spend=True) == (0, 29)
