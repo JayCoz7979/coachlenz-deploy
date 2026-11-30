@@ -113,7 +113,7 @@ export default function LiveSetupPage() {
   useEffect(() => {
     if (isLoading) return
     if (!user) { router.push('/login'); return }
-    // The free Live Game Logger requires a CONFIRMED email: that verified address is
+    // The Live Game Logger (a $7 one-time unlock) requires a CONFIRMED email: that verified address is
     // the lead we capture. An unverified coach is sent back to finish onboarding
     // (which starts on the email-verify step). Only redirect on an explicit false, so a
     // cached /me response that predates the field never locks anyone out.
