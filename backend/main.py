@@ -24,6 +24,8 @@ from .workers.worker_packages import PackagesWorker
 from .workers.worker_referrals import ReferralsWorker
 from .workers.worker_reports import ReportsWorker
 
+from .log_redaction import install_log_redaction
+install_log_redaction()  # scrub presigned URLs from API logs
 from .observability import init_sentry
 init_sentry("api")
 

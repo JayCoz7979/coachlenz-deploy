@@ -9,7 +9,11 @@ from backend.models.base import AsyncSessionLocal
 from backend.models.game import Game
 from backend.models.job import Job
 from backend.services.r2 import generate_presigned_download_url, save_local_file, _use_local
+from backend.log_redaction import redact, redact_head
 from sqlalchemy import select, update
+
+# Internal worker presigned-GET lifetime (ffprobe/ffmpeg only; never player-facing).
+R2_WORKER_PRESIGN_TTL_SECONDS = 600
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +85,7 @@ class IngestWorker(BaseWorker):
             async with AsyncSessionLocal() as db:
                 await db.execute(
                     update(Game).where(Game.id == game_id).values(
-                        status="error", error_message=str(e)[:480]
+                        status="error", error_message=redact_head(e, 480)
                     )
                 )
                 await db.commit()
@@ -96,7 +100,7 @@ class IngestWorker(BaseWorker):
             if not game.r2_key:
                 raise ValueError("Game has no R2 key — upload may not be complete yet")
 
-        download_url = generate_presigned_download_url(game.r2_key, expires_in=3600)
+        download_url = generate_presigned_download_url(game.r2_key, expires_in=R2_WORKER_PRESIGN_TTL_SECONDS)
         duration, width, height = await asyncio.to_thread(self._probe, download_url)
         self._log_resolution(game_id, "upload", width, height)
 
@@ -131,7 +135,7 @@ class IngestWorker(BaseWorker):
             async with AsyncSessionLocal() as db:
                 await db.execute(
                     update(Game).where(Game.id == game_id).values(
-                        status="error", error_message=str(e)[:480]
+                        status="error", error_message=redact_head(e, 480)
                     )
                 )
                 await db.commit()
@@ -265,7 +269,7 @@ class IngestWorker(BaseWorker):
                 except HudlCaptureError as e:
                     site = "NFHS Network" if source_type == "nfhs" else "Hudl"
                     raise ValueError(
-                        f"Could not capture this {site} film: {e}. It likely requires "
+                        f"Could not capture this {site} film: {redact(e)}. It likely requires "
                         f"a paid/login account — add your {site} login, or download the "
                         f"film and use Upload File instead."
                     )
@@ -314,7 +318,7 @@ class IngestWorker(BaseWorker):
                 if proc.returncode == 0:
                     break
                 last_error = (proc.stderr or proc.stdout or "unknown error").strip()
-                logger.warning(f"[ingest] yt-dlp attempt failed ({extra}): {last_error[:200]}")
+                logger.warning(f"[ingest] yt-dlp attempt failed ({extra}): {redact_head(last_error, 200)}")
 
             if proc is None or proc.returncode != 0:
                 # Raw yt-dlp detail was already logged above; show the coach a friendly,
