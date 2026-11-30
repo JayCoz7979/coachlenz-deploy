@@ -40,11 +40,11 @@ import stripe
 EXPECTED = {
     "STRIPE_PRICE_COACH":         {"tier": "coach",         "usd": 29.99, "interval": "month"},
     "STRIPE_PRICE_ATHLETIC_DEPT": {"tier": "athletic_dept", "usd": 99.99, "interval": "month"},
-    # Annual prices ($299 / $999 = monthly x10, two months free). Annual billing is dormant until these
-    # env vars are set (billing.py annual_available()); uncomment to guard them once the
-    # annual price IDs are configured in Railway.
-    # "STRIPE_PRICE_COACH_ANNUAL":         {"tier": "coach (annual)",         "usd": 299, "interval": "year"},
-    # "STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL": {"tier": "athletic_dept (annual)", "usd": 999, "interval": "year"},
+    # Annual prices ($299 / $999, approved 2026-11-29). Guarded now: until the annual
+    # price IDs are set in Railway this script reports them as MISSING (exit 1), which
+    # is the intended reminder that annual billing is not live yet.
+    "STRIPE_PRICE_COACH_ANNUAL":         {"tier": "coach (annual)",         "usd": 299, "interval": "year"},
+    "STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL": {"tier": "athletic_dept (annual)", "usd": 999, "interval": "year"},
 }
 
 

@@ -572,11 +572,10 @@ async def trigger_auto_detect(
                     segment_seconds=(analyzed or None))
             else:
                 cost = credits.credits_for(sport=game.sport, deep=deep_run, is_rerun=is_rerun)
-            ok = await credits.spend(db, user.organization_id, cost, ref=str(job.id))
-            if not ok:
-                bal = (await credits.balance(db, user.organization_id))["balance"]
-                raise HTTPException(status_code=402, detail=(
-                    f"This analysis needs {cost} credits and you have {bal}. Buy a credit bundle to continue."))
+            # Deep runs are purchased-only (never plan credits); a short purchased
+            # balance is a 402 "Deep analysis is paid with credit bundles."
+            await credits.charge_analysis(db, user.organization_id, cost,
+                                          ref=str(job.id), deep=deep_run)
     await db.commit()
     await db.refresh(job)
 

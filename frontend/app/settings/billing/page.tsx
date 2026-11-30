@@ -14,7 +14,7 @@ const TIERS = [
     annualPrice: '$299',
     annual: '$299/yr (2 months free), still 30 credits every month',
     desc: 'One head coach, add assistant coaches',
-    features: ['30 analysis credits included every month (annual plans too, reset monthly)', 'Head coach + assistant seats', 'Assistants: view-only or analysis access', 'Your own credit wallet', 'Free Live Game Logger', 'Buy analysis credits as you need them', 'Deep film-grade analysis not included; available as a credit top-up'],
+    features: ['30 analysis credits included every month (annual plans too, reset monthly)', 'Head coach + assistant seats', 'Assistants: view-only or analysis access', 'Your own credit wallet', 'Free Live Game Logger', 'Buy analysis credits as you need them', 'Deep analysis is paid with credit bundles.'],
   },
   {
     key: 'athletic_dept',
@@ -23,7 +23,7 @@ const TIERS = [
     annualPrice: '$999',
     annual: '$999/yr (2 months free), still 120 credits every month',
     desc: 'The whole school, all sports, one subscription',
-    features: ['120 analysis credits included every month (shared school pool; annual plans too, reset monthly)', 'All sports, unlimited coach seats', 'Per-sport and per-coach credit caps', 'AD dashboard controls', 'Free Live Game Logger', 'Fair-use cap of 60-75 game breakdowns per year', 'Deep film-grade analysis not included; available as a credit top-up'],
+    features: ['120 analysis credits included every month (shared school pool; annual plans too, reset monthly)', 'All sports, unlimited coach seats', 'Per-sport and per-coach credit caps', 'AD dashboard controls', 'Free Live Game Logger', 'Fair-use cap of 60 to 75 games per year.', 'Deep analysis is paid with credit bundles.'],
     featured: true,
   },
 ]
@@ -181,7 +181,7 @@ export default function BillingPage() {
                 </div>
               )}
               <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 14 }}>
-                Monthly plan credits are used first and reset every month with no rollover, on monthly and annual plans alike (annual is not a yearly pool). Purchased credits roll over and never expire. Standard football is {credits.analysis_costs?.standard?.football ?? 29} credits, deep + grade is {credits.analysis_costs?.deep_grade?.football ?? 55}. Regenerating a report from an analysis you already ran is free; re-analyzing the film runs a new analysis at full price. The Live Game Logger is always free.
+                Monthly plan credits are used first on standard analyses and reset every month with no rollover, on monthly and annual plans alike (annual is not a yearly pool). Purchased credits roll over and never expire. Standard football is {credits.analysis_costs?.standard?.football ?? 29} credits, deep + grade is {credits.analysis_costs?.deep_grade?.football ?? 55}. Deep analysis is paid with credit bundles. Regenerating a report from an analysis you already ran is free; re-analyzing the film runs a new analysis at full price. The Live Game Logger is always free.
               </div>
               <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' as const }}>
                 {(credits.bundles || []).map((b: any) => (

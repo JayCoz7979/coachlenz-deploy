@@ -149,9 +149,20 @@ async def _reset_annual_allotment(db: AsyncSession, org_id, tier: Optional[str],
     """Monthly reset of an ANNUAL subscriber's included credits (Coach 30, AD 120),
     at most once per calendar month, recorded with an agent_logs marker. Annual subs
     get the monthly allotment every month, never a yearly pool. Returns True if this
-    call reset (or, with already_granted, just marked) the cycle. Does not commit."""
+    call reset (or, with already_granted, just marked) the cycle. Does not commit.
+
+    `cycle` is the UTC calendar month (allotment_cycle(utcnow())), NOT the billing
+    anniversary.
+
+    Race guard: the org's wallet row is locked (SELECT ... FOR UPDATE via _ensure)
+    BEFORE the reset-marker check. Two concurrent resets for the same org (cron vs a
+    yearly invoice, or two cron runs) serialize on that lock; the second one then sees
+    the first one's committed marker and skips, so a month is never reset twice."""
     from backend.services import credits as credit_svc
     from backend.models.agent_log import AgentLog
+    if not credit_svc.annual_reset_due(interval, None, cycle):
+        return False                            # not an annual sub: never touched here
+    await credit_svc._ensure(db, org_id)        # row lock first, then the marker check
     last = await _last_reset_cycle(db, org_id, cycle)
     if not credit_svc.annual_reset_due(interval, last, cycle):
         return False
@@ -180,7 +191,11 @@ async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db
     Annual subs get the SAME monthly allotment (Coach 30, AD 120 shared pool) reset
     every month, never a yearly pool (Jason, 2026-11-29). Checkout and the yearly
     renewal invoice record the same monthly marker, so this sweep never refills an
-    annual sub a second time in the month they subscribed or renewed."""
+    annual sub a second time in the month they subscribed or renewed.
+
+    TIMING: the reset is keyed to the UTC CALENDAR MONTH, not the subscriber's billing
+    anniversary. The scheduled caller (GitHub Actions, cron '5 0 1 * *') fires at
+    00:05 UTC on the 1st, so every annual sub refills on the 1st (UTC)."""
     import hmac
     from datetime import datetime as _dt
     from backend.services import credits as credit_svc
@@ -202,9 +217,11 @@ async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db
         if not await _reset_annual_allotment(db, row.id, row.subscription_tier,
                                              row.billing_interval, cycle):
             skipped += 1
-            continue
+        else:
+            reset += 1
+        # Commit per org either way: persists the reset + marker, and releases the
+        # wallet row lock taken in _reset_annual_allotment.
         await db.commit()
-        reset += 1
 
     return {"cycle": cycle, "eligible_orgs": len(orgs), "reset": reset, "skipped": skipped}
 
