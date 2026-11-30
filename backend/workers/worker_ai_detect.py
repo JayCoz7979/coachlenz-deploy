@@ -25,14 +25,40 @@ from backend.models.analysis_run import AnalysisRunArchive, ARCHIVE_EVENT_COLUMN
 from backend.models.game import Game
 from backend.models.job import Job
 from backend.models.usage import AnalysisUsage
-from backend.services.r2 import generate_presigned_download_url, _use_local, LOCAL_STORAGE_DIR
+from backend.services.r2 import (
+    generate_presigned_download_url, _use_local, LOCAL_STORAGE_DIR, R2_WORKER_PRESIGN_TTL_SECONDS,
+)
 from backend.services.agent_log import (
     log_agent_action, confidence_band,
     AGENT_NAME, AGENT_ROLE, HARD_FLOOR, ESCALATION_THRESHOLD,
 )
 from backend.workers.base import BaseWorker
+from backend.log_redaction import redact, redact_tail, redact_head, redact_obj
 
 logger = logging.getLogger(__name__)
+
+# Worker presign TTL (600s) lives in backend/services/r2.py. A fresh URL is minted
+# for EVERY ffmpeg/ffprobe call (never one per job).
+
+
+class _R2Source:
+    """Marker for a remote film: holds the R2 key, never a signed URL. Each
+    ffmpeg/ffprobe call resolves it to a brand-new short-lived URL."""
+    __slots__ = ("key",)
+
+    def __init__(self, key: str):
+        self.key = key
+
+    def __repr__(self):  # never leak anything via repr
+        return "<R2Source>"
+
+
+def _worker_url(source) -> str:
+    """Resolve a film source for ONE ffmpeg/ffprobe call: local paths and plain
+    strings pass through; an R2 source gets a fresh 600s presigned URL."""
+    if isinstance(source, _R2Source):
+        return generate_presigned_download_url(source.key, expires_in=R2_WORKER_PRESIGN_TTL_SECONDS)
+    return source
 
 # Cap on total frames analyzed per game (recall vs cost). ~MAX_FRAMES/5 Claude calls.
 MAX_FRAMES = 2700          # was 900 — 3x increase for recall (~1 frame/1.33s over 60min)
@@ -780,7 +806,7 @@ class AiDetectWorker(BaseWorker):
                 raise ValueError(f"Local video file not found: {video_path}")
             video_source = video_path
         else:
-            video_source = generate_presigned_download_url(game.r2_key, expires_in=7200)
+            video_source = _R2Source(game.r2_key)  # URL minted fresh per ffmpeg/ffprobe call
 
         # ── Update game status ─────────────────────────────────────────────
         async with AsyncSessionLocal() as db:
@@ -926,7 +952,7 @@ class AiDetectWorker(BaseWorker):
                     reason="Grabbed snapshots at scene changes plus an even spread across the film to catch every "
                            "snap. Each frame keeps its real timestamp.",
                     detail={"frame_count": len(frame_paths), "after_cluster": len(frame_paths),
-                            **getattr(self, "_extract_diag", {})},
+                            **redact_obj(getattr(self, "_extract_diag", {}))},
                 )
 
                 # ── Scoreboard probe (one cheap call) ──────────────────────
@@ -1028,7 +1054,7 @@ class AiDetectWorker(BaseWorker):
                                 phase="vision_analysis", level="warn",
                                 action=f"Part {batch_idx+1} of the film could not be read",
                                 reason=f"This clip failed and was skipped so the rest of the film still gets "
-                                       f"broken down. Cause: {str(e)[:200]}",
+                                       f"broken down. Cause: {redact_head(e, 200)}",
                                 detail={"batch": batch_idx + 1},
                             )
                             return
@@ -1595,12 +1621,12 @@ class AiDetectWorker(BaseWorker):
 
         except Exception as e:
             # UATP failure transparency — say WHY, never fail silently.
-            logger.error(f"[ai_detect] game {game_id} failed: {e}")
+            logger.error(f"[ai_detect] game {game_id} failed: {redact(e)}")
             await log_agent_action(
                 game_id=game_id, organization_id=str(org_id), job_id=job_id,
                 phase="error", level="error",
                 action="Film breakdown stopped before finishing",
-                reason=f"I hit an error and stopped rather than guess: {str(e)[:300]}",
+                reason=f"I hit an error and stopped rather than guess: {redact_head(e, 300)}",
             )
             # Reverse the coach's charge — a run that errored out delivered nothing,
             # so it must not count against their monthly cap.
@@ -1617,7 +1643,7 @@ class AiDetectWorker(BaseWorker):
                 "needs_review": needs_review_count, "avg_confidence": avg_conf,
                 "cost": self._cost_summary()}
 
-    async def _probe_duration(self, url: str, fallback: Optional[int] = None) -> float:
+    async def _probe_duration(self, source, fallback: Optional[int] = None) -> float:
         """True duration via ffprobe (falls back to the DB value).
 
         Reads duration from format OR the stream/tags (some containers only carry it
@@ -1627,8 +1653,10 @@ class AiDetectWorker(BaseWorker):
         captured."""
         from backend.utils.media import duration_from_probe
         last_err = ""
+        url = ""
         for attempt in (1, 2):
             try:
+                url = _worker_url(source)
                 proc = await asyncio.create_subprocess_exec(
                     # -rw_timeout bounds a stuck R2 read (microseconds) so a hung probe
                     # fails fast into the retry/fallback instead of blocking to the 90s wait.
@@ -1637,13 +1665,13 @@ class AiDetectWorker(BaseWorker):
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 )
                 out, err = await asyncio.wait_for(proc.communicate(), timeout=90)
-                last_err = (err.decode(errors="ignore") or "").strip()[-300:]
+                last_err = redact_tail((err.decode(errors="ignore") or "").strip(), 300)
                 dur = duration_from_probe(json.loads(out.decode() or "{}"))
                 if dur > 0:
                     return dur
             except Exception as e:
-                last_err = str(e)[:300]
-                logger.warning(f"[ai_detect] ffprobe duration attempt {attempt} failed: {e}")
+                last_err = redact_head(e, 300)
+                logger.warning(f"[ai_detect] ffprobe duration attempt {attempt} failed: {redact(e)}")
         if fallback:
             logger.warning(f"[ai_detect] ffprobe found no duration; using stored fallback {fallback}s")
             return float(fallback)
@@ -1656,7 +1684,7 @@ class AiDetectWorker(BaseWorker):
             f"Could not determine video duration (ffprobe host={host}): "
             f"{last_err or 'no duration in format or streams'}")
 
-    async def _extract_window(self, url: str, start: float, dur: float, win_dir: str, idx: int,
+    async def _extract_window(self, source, start: float, dur: float, win_dir: str, idx: int,
                               frames_per_window: int = FRAMES_PER_WINDOW):
         """Decode ONE short window into frames_per_window evenly-spaced frames.
 
@@ -1665,6 +1693,7 @@ class AiDetectWorker(BaseWorker):
         the browser player seeks by, so using them keeps a click on a play landing on the
         right moment even on variable-frame-rate (Hudl) film. Falls back to the assumed
         even spacing upstream when the real times can't be trusted."""
+        url = _worker_url(source)  # fresh 600s link for this window only
         rate = frames_per_window / WINDOW_SIZE  # fps that spreads the frames across the whole window
         pattern = os.path.join(win_dir, f"w{idx:04d}_%06d.jpg")
         cmd = [
@@ -1680,13 +1709,13 @@ class AiDetectWorker(BaseWorker):
             _, err = await asyncio.wait_for(proc.communicate(), timeout=JOB_TIMEOUT)
             err_s = err.decode() if err else ""
             pts = [float(x) for x in re.findall(r"pts_time:([0-9.]+)", err_s)]
-            return proc.returncode, err_s[-300:], pts
+            return proc.returncode, redact_tail(err_s, 300), pts
         except asyncio.TimeoutError:
             proc.kill()
             await proc.communicate()
             return -1, f"TIMEOUT window {idx} start={start}", []
 
-    async def _extract_windows(self, url: str, total_duration: float, out_base: str,
+    async def _extract_windows(self, url, total_duration: float, out_base: str,
                                frames_per_window: int = FRAMES_PER_WINDOW,
                                start_offset: Optional[float] = None,
                                end_limit: Optional[float] = None,
@@ -1740,7 +1769,7 @@ class AiDetectWorker(BaseWorker):
                 rc, err, pts = await self._extract_window(url, s, d, win_dir, idx, frames_per_window)
                 files = sorted(f for f in os.listdir(win_dir) if f.endswith(".jpg"))
                 if rc != 0 or not files:
-                    logger.error(f"[ai_detect] window {idx} FAILED rc={rc} frames={len(files)} start={s} err={err}")
+                    logger.error(f"[ai_detect] window {idx} FAILED rc={rc} frames={len(files)} start={s} err={redact(err)}")
                 else:
                     logger.info(f"[ai_detect] window {idx} ok: {len(files)} frames @ {s}s")
                 return (win_dir, s, rc, files, err, pts)
@@ -1752,12 +1781,12 @@ class AiDetectWorker(BaseWorker):
         for r in results:
             if isinstance(r, Exception):
                 failed += 1
-                first_err = first_err or str(r)[:200]
+                first_err = first_err or redact_head(r, 200)
                 continue
             win_dir, wstart, rc, files, err, pts = r
             if rc != 0 or not files:
                 failed += 1
-                first_err = first_err or err
+                first_err = first_err or redact(err)
                 continue
             ok += 1
             # Use the REAL container timestamps when they line up with the emitted frames
@@ -1779,7 +1808,7 @@ class AiDetectWorker(BaseWorker):
         self._extract_diag = {
             "code_version": CODE_VERSION, "method": "parallel_windows",
             "windows_total": len(windows), "windows_ok": ok, "windows_failed": failed,
-            "total_frames": len(frames), "ffmpeg_err": first_err,
+            "total_frames": len(frames), "ffmpeg_err": redact(first_err) if first_err else first_err,
             "real_pts_windows": real_pts_windows,  # windows timed by true container PTS
         }
         logger.info(f"[ai_detect] parallel extraction: {ok}/{len(windows)} windows ok, {len(frames)} frames")
@@ -1787,6 +1816,10 @@ class AiDetectWorker(BaseWorker):
 
     def _extract_frames(self, video_source: str, output_dir: str, duration_seconds: Optional[int]):
         """
+        DEAD CODE (no callers). Do NOT revive without per-segment URL minting: it
+        takes a single video_source string, so a presigned URL would be reused across
+        long-running ffmpeg passes and outlive the 600s worker TTL.
+
         Extract frames at scene changes, capturing each frame's REAL timestamp
         (parsed from ffmpeg showinfo). Returns a list of (path, time_seconds)
         sorted by time. Falls back to fixed-interval frames if scenes are sparse.
@@ -1797,7 +1830,7 @@ class AiDetectWorker(BaseWorker):
         cmd = [
             "ffmpeg", "-y",
             "-ss", str(SKIP_START_SECONDS),
-            "-i", video_source,
+            "-i", _worker_url(video_source),
             "-vf", f"select='gt(scene,{SCENE_THRESHOLD})',showinfo",
             "-vsync", "vfr",
             "-q:v", "3",
@@ -1828,7 +1861,7 @@ class AiDetectWorker(BaseWorker):
         rate = 1.0 / FALLBACK_INTERVAL
         logger.info(f"[ai_detect] {scene_count} scene frames — adding uniform grid at {rate:.4f} fps (every {FALLBACK_INTERVAL}s)")
         proc = subprocess.run([
-            "ffmpeg", "-y", "-ss", str(SKIP_START_SECONDS), "-i", video_source,
+            "ffmpeg", "-y", "-ss", str(SKIP_START_SECONDS), "-i", _worker_url(video_source),
             "-vf", f"fps={rate:.5f}", "-q:v", "3",
             os.path.join(interval_dir, "frame_%06d.jpg"),
         ], capture_output=True, text=True, timeout=1800)
@@ -1855,7 +1888,7 @@ class AiDetectWorker(BaseWorker):
             "interval_rc": proc.returncode,
             "merged_pre_cap": merged,
             "final_frames": len(frames),
-            "ffmpeg_err": ((proc.stderr or "")[-300:] if not ifiles else None),
+            "ffmpeg_err": (redact_tail(proc.stderr or "", 300) if not ifiles else None),
         }
         return frames
 
@@ -1955,10 +1988,11 @@ class AiDetectWorker(BaseWorker):
         return not (val is False)
 
     # ── EAGLE EYE jersey reader ──────────────────────────────────────────────
-    async def _extract_hires_frame(self, url: str, ts: float, out_path: str,
+    async def _extract_hires_frame(self, source, ts: float, out_path: str,
                                    width: int = JERSEY_HIRES_WIDTH) -> bool:
         """Grab ONE frame at `ts`, scaled to `width` wide (far higher than the 1600px
         bulk pass) so a jersey number survives the crop and Vision's downscale."""
+        url = _worker_url(source)  # fresh 600s link for this grab
         cmd = ["ffmpeg", "-y", "-ss", str(max(0.0, ts)), "-i", url, "-frames:v", "1",
                "-vf", f"scale={width}:-2", "-q:v", "2", out_path]
         proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
