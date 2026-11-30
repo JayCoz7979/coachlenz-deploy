@@ -166,8 +166,15 @@ export default function BillingPage() {
           </p>
 
           {/* Credit wallet + bundles */}
+          {/* Athletic Dept fair-use notice: warning only, never blocks analysis. */}
+          {credits?.fair_use_warning && (
+            <div role="status" style={{ background: 'var(--bg2)', border: '1px solid #C9A84C', borderRadius: 14, padding: '12px 18px', marginBottom: 12, fontSize: 12, color: 'var(--text)' }}>
+              {credits.fair_use_warning.message}{' '}
+              <a href="#credit-bundles" style={{ color: '#C9A84C', fontWeight: 700 }}>{credits.fair_use_warning.cta_label}</a>
+            </div>
+          )}
           {credits?.on_system && (
-            <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px', marginBottom: 12 }}>
+            <div id="credit-bundles" style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' as const, marginBottom: 4 }}>
                 <div style={{ fontFamily: 'var(--font-syne,sans-serif)', fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Analysis credits</div>
                 <div style={{ fontFamily: 'var(--font-syne,sans-serif)', fontSize: 26, fontWeight: 800, color: 'var(--green3)' }}>{credits.balance}<span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text2)' }}> in your wallet</span></div>

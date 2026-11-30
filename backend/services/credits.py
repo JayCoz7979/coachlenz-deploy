@@ -19,7 +19,10 @@ Subscriptions are cheap access, not credits:
   AD     $99.99/mo ($999/yr)  all sports, unlimited seats, 120 included credits per
                               month in a shared school pool with AD-set per-sport /
                               per-coach caps. Fair-use cap of 60 to 75 games per
-                              year (copy only; enforcement thresholds pending).
+                              year: a WARNING ONLY, never a block (Jason,
+                              2026-11-30). At 60+ completed games in the trailing
+                              365 days the response carries a notice; see
+                              services/fair_use.py. Credits are the only hard limit.
   Annual prices approved by Jason 2026-11-29. Annual subscribers get the same included
   credits granted and reset EVERY MONTH (Coach 30, AD 120), not a yearly pool (Jason,
   2026-11-29). The annual reset runs on the UTC CALENDAR MONTH (cron on the 1st,
@@ -131,7 +134,7 @@ WELCOME_CREDITS = 0
 #    AD 29 allotment): Coach $29.99/mo includes 30 credits, enough for one full
 #    standard analysis per cycle (flag 22 / basketball 27 / football 29). Athletic Dept
 #    $99.99/mo includes 120 credits in the shared school pool, subject to a fair-use
-#    cap of 60 to 75 games per year. Deep analysis is paid with credit bundles: a deep
+#    cap of 60 to 75 games per year (warning only, never blocks; services/fair_use.py). Deep analysis is paid with credit bundles: a deep
 #    run (55-60) never draws included credits (purchased_only). Monthly credits reset
 #    each cycle (no rollover) and are spent before purchased credits on standard runs.
 MONTHLY_INCLUDED = {"coach": 30, "athletic_dept": 120}

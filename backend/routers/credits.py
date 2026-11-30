@@ -49,7 +49,11 @@ async def my_credits(user: User = Depends(get_current_user),
     # funds each cycle, not just the raw balance.
     monthly_allotment = credit_svc.MONTHLY_INCLUDED.get(
         (org.subscription_tier or "").strip().lower(), 0)
+    # Athletic Dept fair-use notice (warn only, never blocks; None for other tiers).
+    from backend.services.fair_use import fair_use_notice
+    fair_use = await fair_use_notice(db, org)
     return {"plan": plan_for(org), **bal, "monthly_allotment": monthly_allotment,
+            "fair_use_warning": fair_use,
             "bundles": bundles, "analysis_costs": costs,
             "history": [{"kind": r.kind, "amount": r.amount, "note": r.note,
                          "created_at": r.created_at.isoformat()} for r in rows]}
