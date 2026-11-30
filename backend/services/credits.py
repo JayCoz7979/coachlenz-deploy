@@ -6,14 +6,13 @@ never expire while the account is active and are forfeited on cancellation. The 
 Live Game Logger never uses credits.
 
 Subscriptions are cheap access, not credits:
-  Coach  $29.99/mo ($99/yr*)  one head coach + assistants, own credit wallet,
+  Coach  $29.99/mo ($299/yr)  one head coach + assistants, own credit wallet,
                               30 included credits per month.
-  AD     $99.99/mo ($299/yr*) all sports, unlimited seats, 120 included credits per
+  AD     $99.99/mo ($999/yr)  all sports, unlimited seats, 120 included credits per
                               month in a shared school pool with AD-set per-sport /
                               per-coach caps. Fair-use cap of 60-75 game breakdowns
                               per year.
-  (*annual prices NOT yet updated for the 2026-11-29 monthly price change; pending
-   decision, tied to the separate Stripe wiring task.)
+  Annual = monthly x10 ("2 months free"), approved by Jason 2026-11-29.
   Deep film-grade analysis is not included in the monthly plans; it is bought as a
   credit top-up.
 
@@ -35,8 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # ── Subscription tiers (access only; credits are separate). Prices are reference for
 #    the UI; the actual charge is the Stripe price, which must be set to match. ──
 SUBSCRIPTION_TIERS = {
-    "coach": {"label": "Coach", "monthly_cents": 2999, "annual_cents": 9900},
-    "athletic_dept": {"label": "Athletic Dept", "monthly_cents": 9999, "annual_cents": 29900},
+    "coach": {"label": "Coach", "monthly_cents": 2999, "annual_cents": 29900},
+    "athletic_dept": {"label": "Athletic Dept", "monthly_cents": 9999, "annual_cents": 99900},
 }
 
 # ── Credits per analysis (LOCKED). deep+grade basketball (60) is PROVISIONAL, pending

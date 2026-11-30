@@ -8,8 +8,8 @@ WHY THIS MATTERS: the subscription price a customer pays is a pre-created Stripe
 object (billing.py references STRIPE_PRICE_COACH / STRIPE_PRICE_ATHLETIC_DEPT by id), so
 the real charge lives in Stripe, not in the code. In-repo sources have disagreed on that
 number over time (old setup scripts say $199 / $399, the retired marketing site showed
-$149 / $299). The current locked, customer-facing rate is Coach $9.99/mo ($99/yr) and
-Athletic Dept $29.99/mo ($299/yr), per the app billing page and services/credits.py. This
+$149 / $299). The current locked, customer-facing rate is Coach $29.99/mo ($299/yr) and
+Athletic Dept $99.99/mo ($999/yr) (approved 2026-11-29), per the app billing page and services/credits.py. This
 script reads the ACTUAL Stripe prices and confirms they match that rate before it goes on
 any public page.
 
@@ -38,13 +38,13 @@ import stripe
 # Locked model: two self-serve tiers. District and enterprise are sales-assisted (no
 # self-serve Stripe price in PRICE_MAP), so they are out of scope for this guard.
 EXPECTED = {
-    "STRIPE_PRICE_COACH":         {"tier": "coach",         "usd": 9.99,  "interval": "month"},
-    "STRIPE_PRICE_ATHLETIC_DEPT": {"tier": "athletic_dept", "usd": 29.99, "interval": "month"},
-    # Annual prices ($99 / $299, two months free). Annual billing is dormant until these
+    "STRIPE_PRICE_COACH":         {"tier": "coach",         "usd": 29.99, "interval": "month"},
+    "STRIPE_PRICE_ATHLETIC_DEPT": {"tier": "athletic_dept", "usd": 99.99, "interval": "month"},
+    # Annual prices ($299 / $999 = monthly x10, two months free). Annual billing is dormant until these
     # env vars are set (billing.py annual_available()); uncomment to guard them once the
     # annual price IDs are configured in Railway.
-    # "STRIPE_PRICE_COACH_ANNUAL":         {"tier": "coach (annual)",         "usd": 99,  "interval": "year"},
-    # "STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL": {"tier": "athletic_dept (annual)", "usd": 299, "interval": "year"},
+    # "STRIPE_PRICE_COACH_ANNUAL":         {"tier": "coach (annual)",         "usd": 299, "interval": "year"},
+    # "STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL": {"tier": "athletic_dept (annual)", "usd": 999, "interval": "year"},
 }
 
 

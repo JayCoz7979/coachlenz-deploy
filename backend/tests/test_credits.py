@@ -98,6 +98,11 @@ def test_margin_verdict_bands():
 def test_subscription_tiers_are_access_only():
     assert C.SUBSCRIPTION_TIERS["coach"]["monthly_cents"] == 2999
     assert C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"] == 9999
+    # Annual = monthly x10 ("2 months free"), approved 2026-11-29.
+    assert C.SUBSCRIPTION_TIERS["coach"]["annual_cents"] == 29900
+    assert C.SUBSCRIPTION_TIERS["athletic_dept"]["annual_cents"] == 99900
+    for tier in C.SUBSCRIPTION_TIERS.values():
+        assert tier["annual_cents"] == round(tier["monthly_cents"] * 10, -2)
     # No monthly credit grant exists in the model.
     assert not hasattr(C, "PLAN_MONTHLY_CREDITS")
     assert not hasattr(C, "grant_monthly")
