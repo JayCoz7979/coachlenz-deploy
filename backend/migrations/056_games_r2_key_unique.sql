@@ -10,5 +10,5 @@
 --   SELECT r2_key, count(*) FROM games
 --   WHERE r2_key IS NOT NULL GROUP BY 1 HAVING count(*) > 1;
 --
--- Down (run by hand, not by the migrator): backend/migrations/056_games_r2_key_unique.down.sql
+-- Down (run by hand, not by the migrator): backend/migrations/down/056_games_r2_key_unique.down.sql
 CREATE UNIQUE INDEX IF NOT EXISTS games_r2_key_unique ON games (r2_key);
