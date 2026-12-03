@@ -78,6 +78,15 @@ class Settings(BaseSettings):
     # skips a window, and the skip never drops every window.
     DETECT_DEADTIME_SKIP: bool = True
     DETECT_DEADTIME_MOTION_MIN: float = 2.0   # mean abs 64x64 grayscale frame-diff below this = static
+    # Admin toggle detect_deadtime_skip. An explicit DETECT_DEADTIME_SKIP env var
+    # beats that toggle. Full coverage always leaves the skip off, whatever this says.
+
+    # Scoreboard probe + timeline. Sonnet, same as the coaching read, unless the
+    # scoreboard_haiku admin flag is on. Do not turn that flag on until Haiku and
+    # Sonnet agree on 3 or more staging films that have a score bug (at least 98%
+    # digit agreement, and the scoring plays do not change).
+    DETECT_SCOREBOARD_MODEL: str = "claude-sonnet-4-6"
+    DETECT_SCOREBOARD_HAIKU: bool = False
 
     # Message Batches API for the fast path and the scoreboard timeline (50% off
     # input and output). OFF by default: a game stays on the synchronous API, which

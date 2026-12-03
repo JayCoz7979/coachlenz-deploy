@@ -270,7 +270,14 @@ async def spend(db: AsyncSession, org_id, n: int, ref: str) -> bool:
 
 
 async def refund_for_job(db: AsyncSession, ref: str) -> None:
-    """Reverse the spend tied to a job. Idempotent (no spend, or already refunded)."""
+    """Reverse the spend tied to a job. Idempotent (no spend, or already refunded).
+
+    The wallet row is locked before the "already refunded" check. Two overlapping
+    calls used to both observe no refund row and credit the job twice. The partial
+    unique index on refund refs is the backstop if the lock is not honored.
+    """
+    from sqlalchemy.exc import IntegrityError
+
     from backend.models.credits import CreditLedger
     if not ref:
         return
@@ -278,17 +285,23 @@ async def refund_for_job(db: AsyncSession, ref: str) -> None:
         CreditLedger.kind == "spend", CreditLedger.ref == ref).limit(1))).scalar_one_or_none()
     if not spent:
         return
+    row = await _ensure(db, org_id=spent.organization_id)
     already = await db.execute(select(CreditLedger.id).where(
         CreditLedger.kind == "refund", CreditLedger.ref == ref).limit(1))
     if already.scalar_one_or_none():
         return
-    row = await _ensure(db, org_id=spent.organization_id)
     inc_back = -spent.included_delta
     pur_back = -spent.purchased_delta
-    row.included += inc_back
-    row.purchased += pur_back
-    db.add(_ledger(spent.organization_id, "refund", inc_back + pur_back, inc_back, pur_back,
-                   ref=ref, note="analysis failed"))
+    try:
+        async with db.begin_nested():
+            row.included += inc_back
+            row.purchased += pur_back
+            db.add(_ledger(spent.organization_id, "refund", inc_back + pur_back, inc_back, pur_back,
+                           ref=ref, note="analysis failed"))
+            await db.flush()
+    except IntegrityError:
+        await db.refresh(row)
+        return
 
 
 async def forfeit(db: AsyncSession, org_id) -> None:

@@ -78,6 +78,21 @@ def test_cap_thins_only_the_windows_deadtime_kept():
     assert stats["capped"] is True
 
 
+def test_full_coverage_does_not_skip_dead_time():
+    from backend.workers.worker_ai_detect import select_analysis_batches
+
+    batches = list(range(30))
+
+    def score(batch):
+        return 0.0 if batch < 10 else 10.0
+
+    kept, stats = select_analysis_batches(
+        batches, cap=5, full_coverage=True, skip_deadtime=True, motion_min=2.0, score_fn=score)
+    assert kept == batches
+    assert stats["skipped_static"] == 0
+    assert stats["capped"] is False
+
+
 def test_deadtime_skip_never_drops_every_window():
     from backend.workers.worker_ai_detect import select_analysis_batches
 

@@ -9,6 +9,7 @@ Adding a new toggle is two steps: (1) add an entry to FLAGS here, naming the
 settings bool that is its default; (2) at the check site, call
 `await is_enabled(db, "<key>")` instead of reading settings directly.
 """
+import os
 import time
 
 from sqlalchemy import select
@@ -37,16 +38,58 @@ FLAGS: dict[str, dict] = {
         "category": "Analysis cost",
         "env_default": "DETECT_USE_BATCH_API",
     },
+    "detect_deadtime_skip": {
+        "label": "Basketball dead-time skip",
+        "description": "On basketball fast, drop static windows before the coverage cap. Full coverage always keeps those windows. If DETECT_DEADTIME_SKIP is set in the environment, that value wins over this toggle.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_DEADTIME_SKIP",
+    },
+    "scoreboard_haiku": {
+        "label": "Haiku scoreboard reads",
+        "description": "Read the score bug with Haiku instead of Sonnet. Off uses Sonnet. Turn on only after Haiku and Sonnet agree on 3 or more staging films with a score bug: at least 98% digit agreement and no change in scoring plays. A Haiku reply that is not valid JSON is retried on Sonnet.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_SCOREBOARD_HAIKU",
+    },
 }
+
+_TRUE = {"1", "true", "yes", "on", "t"}
+_FALSE = {"0", "false", "no", "off", "f"}
 
 _TTL_SECONDS = 20.0
 _cache: dict[str, tuple[bool, float]] = {}  # key -> (value, expires_at monotonic)
+
+
+def explicit_env_bool(settings_attr: str):
+    """The env var itself, when the process environment sets it.
+
+    None when it is unset, so the admin toggle and the code default still apply.
+    An explicit true or false wins over the admin row.
+    """
+    raw = os.environ.get(settings_attr)
+    if raw is None:
+        return None
+    val = raw.strip().lower()
+    if val in _TRUE:
+        return True
+    if val in _FALSE:
+        return False
+    return None
 
 
 def env_default(key: str) -> bool:
     """The shipped default for a flag (its env var), used when no DB override exists."""
     attr = FLAGS.get(key, {}).get("env_default")
     return bool(getattr(settings, attr, False)) if attr else False
+
+
+async def is_enabled_env_wins(db, key: str) -> bool:
+    """is_enabled, except an explicit env var beats the admin database row."""
+    attr = FLAGS.get(key, {}).get("env_default")
+    if attr:
+        explicit = explicit_env_bool(attr)
+        if explicit is not None:
+            return explicit
+    return await is_enabled(db, key)
 
 
 async def is_enabled(db, key: str) -> bool:

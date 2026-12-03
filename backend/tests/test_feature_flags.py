@@ -40,6 +40,15 @@ def setup_function():
     ff._clear_cache()  # isolate the per-worker cache between tests
 
 
+def test_explicit_env_beats_the_admin_row(monkeypatch):
+    monkeypatch.setenv("DETECT_DEADTIME_SKIP", "false")
+    db = _DB([_Res(True)])  # admin toggle would turn it on
+    assert asyncio.run(ff.is_enabled_env_wins(db, "detect_deadtime_skip")) is False
+    monkeypatch.setenv("DETECT_DEADTIME_SKIP", "true")
+    db = _DB([_Res(False)])
+    assert asyncio.run(ff.is_enabled_env_wins(db, "detect_deadtime_skip")) is True
+
+
 def test_env_default_reads_settings(monkeypatch):
     monkeypatch.setattr(ff.settings, "RERUN_CONFIRMATION_ENABLED", True)
     monkeypatch.setattr(ff.settings, "RECRUITING_CONSENT_ENABLED", False)

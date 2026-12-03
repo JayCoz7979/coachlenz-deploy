@@ -28,7 +28,7 @@ from backend.workers.worker_ai_detect import (
     MAX_SEGMENTS_PER_RUN,
     MAX_SEGMENTS_PER_RUN_BB_FAST,
     MODEL_PRICING,
-    SCOREBOARD_MODEL,
+    HAIKU_SCOREBOARD_MODEL,
     DETECTION_PROMPT,
     DETECTION_PROMPT_BASKETBALL,
     SCORE_TIMELINE_PROMPT_BB,
@@ -174,13 +174,15 @@ def _jersey_stage() -> dict:
     }
 
 
-def game_cost(*, sport: str, scoreboard: bool, batch: bool = False, legacy_images: bool = False) -> dict:
+def game_cost(*, sport: str, scoreboard: bool, batch: bool = False, legacy_images: bool = False,
+              haiku_scoreboard: bool = False) -> dict:
     """Cap-filling fast-path cost for one sport.
 
-    ``legacy_images`` uses the pre-change extract (1600px, 2x crops) and Sonnet
-    for the scoreboard timeline. The billed image tokens match the new path;
-    the timeline model does not. ``batch`` applies the 50% Batch API rate to
-    detection and the timeline. The jersey pass stays at the live rate.
+    ``legacy_images`` uses the pre-change extract (1600px, 2x crops). Those
+    bill the same standard-tier tokens as the fitted frame. The scoreboard
+    timeline is Sonnet unless ``haiku_scoreboard`` is set, which is the
+    non-default flag. ``batch`` applies the 50% Batch API rate to detection
+    and the timeline. The jersey pass stays at the live rate.
     """
     bb = sport == "basketball"
     calls = MAX_SEGMENTS_PER_RUN_BB_FAST if bb else MAX_SEGMENTS_PER_RUN
@@ -192,7 +194,7 @@ def game_cost(*, sport: str, scoreboard: bool, batch: bool = False, legacy_image
     if scoreboard:
         timeline = _timeline_stage(
             batch=batch,
-            model=DETECT_MODEL if legacy_images else SCOREBOARD_MODEL,
+            model=HAIKU_SCOREBOARD_MODEL if haiku_scoreboard else DETECT_MODEL,
         )
     jersey = None if bb else _jersey_stage()
     total = detect["usd"] + (timeline["usd"] if timeline else 0) + (jersey["usd"] if jersey else 0)

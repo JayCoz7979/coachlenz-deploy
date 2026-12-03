@@ -30,18 +30,22 @@ def test_opus_meter_uses_actual_4_8_rates_not_the_retired_triple():
     assert worker._cost_summary()["total_usd"] == 30.0
 
 
-def test_haiku_is_priced_and_used_for_scoreboard_reads():
-    p = w.MODEL_PRICING[w.SCOREBOARD_MODEL]
-    assert w.SCOREBOARD_MODEL == "claude-haiku-4-5"
+def test_scoreboard_defaults_to_sonnet_until_the_haiku_flag_is_on():
+    assert settings.DETECT_SCOREBOARD_HAIKU is False
+    assert settings.DETECT_SCOREBOARD_MODEL == "claude-sonnet-4-6"
+    p = w.MODEL_PRICING[w.HAIKU_SCOREBOARD_MODEL]
+    assert w.HAIKU_SCOREBOARD_MODEL == "claude-haiku-4-5"
     assert (p["in"], p["out"]) == (1.0, 5.0)
-    # The coaching read stays on Sonnet. Only the scoreboard reads move.
-    assert w.DETECT_MODEL == "claude-sonnet-4-6"
-    timeline = __import__("inspect").getsource(w.AiDetectWorker._build_score_timeline)
+    worker = w.AiDetectWorker()
+    worker._scoreboard_haiku = False
+    assert worker._scoreboard_model() == w.DETECT_MODEL
+    worker._scoreboard_haiku = True
+    assert worker._scoreboard_model() == w.HAIKU_SCOREBOARD_MODEL
     probe = __import__("inspect").getsource(w.AiDetectWorker._probe_scoreboard)
-    detect = __import__("inspect").getsource(w.AiDetectWorker._analyze_batch)
-    assert "SCOREBOARD_MODEL" in timeline
-    assert "SCOREBOARD_MODEL" in probe
-    assert "DETECT_MODEL" in detect
+    timeline = __import__("inspect").getsource(w.AiDetectWorker._build_score_timeline)
+    assert "_scoreboard_call" in probe
+    assert "_scoreboard_call" in timeline
+    assert "zoomed crops" not in probe
 
 
 def test_batch_api_flag_defaults_off_and_discounts_only_batch_tokens():
@@ -197,8 +201,8 @@ def test_batch_path_parses_results_and_prices_them_at_half(tmp_path):
 
 def test_code_derived_cost_drops_on_the_haiku_timeline_not_on_a_fake_upscale_saving():
     """The 2x crop and the 1600px extract bill the same tokens as the fitted frame.
-    The dollar change on a cap-filling game is the scoreboard timeline moving to Haiku.
-    Batch mode is half of detection + timeline; the flag is off, so this is the live path.
+    With the scoreboard flag off, the timeline stays on Sonnet. Haiku is cheaper
+    only when that flag is on. Batch mode halves detection plus the timeline.
     """
     from backend.services.analysis_cogs import frame_geometry, game_cost
 
@@ -208,13 +212,80 @@ def test_code_derived_cost_drops_on_the_haiku_timeline_not_on_a_fake_upscale_sav
 
     before = game_cost(sport="basketball", scoreboard=True, legacy_images=True)
     after = game_cost(sport="basketball", scoreboard=True, legacy_images=False)
+    # Default scoreboard reads stay on Sonnet, so the timeline price does not move.
     assert before["timeline"]["model"] == w.DETECT_MODEL
-    assert after["timeline"]["model"] == w.SCOREBOARD_MODEL
-    assert after["total_usd"] < before["total_usd"]
+    assert after["timeline"]["model"] == w.DETECT_MODEL
     assert after["detect"]["usd"] == before["detect"]["usd"]
+    assert after["timeline"]["usd"] == before["timeline"]["usd"]
+    haiku = game_cost(sport="basketball", scoreboard=True, haiku_scoreboard=True)
+    assert haiku["timeline"]["model"] == w.HAIKU_SCOREBOARD_MODEL
+    assert haiku["total_usd"] < after["total_usd"]
 
     batched = game_cost(sport="basketball", scoreboard=True, batch=True)
     # Detection and the timeline are on the batch rate, so the total is half the
     # live bill (within a cent of rounding).
     live = after["detect"]["usd"] + after["timeline"]["usd"]
     assert abs(batched["total_usd"] - live / 2) < 0.02
+
+
+def test_original_frame_bytes_are_kept_when_no_resize_is_needed(tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "small.jpg"
+    Image.new("RGB", (100, 50), (8, 8, 8)).save(path, quality=85)
+    original = path.read_bytes()
+    worker = w.AiDetectWorker()
+    worker._has_scoreboard = False
+    blocks = worker._frame_blocks(str(path), 1)
+    sent = base64.b64decode(blocks[0]["source"]["data"])
+    assert sent == original
+
+
+def test_one_bad_frame_does_not_drop_the_window(tmp_path):
+    from PIL import Image
+
+    good = tmp_path / "a.jpg"
+    other = tmp_path / "c.jpg"
+    Image.new("RGB", (40, 30), (1, 2, 3)).save(good)
+    Image.new("RGB", (40, 30), (4, 5, 6)).save(other)
+    missing = tmp_path / "missing.jpg"
+    worker = w.AiDetectWorker()
+    worker._has_scoreboard = False
+    content = worker._frame_content([
+        (str(good), 1.0),
+        (str(missing), 2.0),
+        (str(other), 3.0),
+    ])
+    texts = [b["text"] for b in content if b["type"] == "text"]
+    images = [b for b in content if b["type"] == "image"]
+    assert texts == ["Frame 1 (timestamp 1s):", "Frame 3 (timestamp 3s):"]
+    assert len(images) == 2
+
+
+def test_unparseable_haiku_scoreboard_read_falls_back_to_sonnet():
+    calls = []
+
+    class _Messages:
+        async def create(self, **kwargs):
+            calls.append(kwargs["model"])
+            text = "not json" if kwargs["model"] == w.HAIKU_SCOREBOARD_MODEL else '{"scoreboard": false}'
+            return SimpleNamespace(
+                usage=_usage(in_tok=10, out_tok=5),
+                stop_reason="end_turn",
+                content=[SimpleNamespace(type="text", text=text)],
+            )
+
+    class _Client:
+        messages = _Messages()
+
+    worker = w.AiDetectWorker()
+    worker._usage = {}
+    worker._scoreboard_haiku = True
+
+    async def _run():
+        return await worker._scoreboard_call(
+            _Client(), [{"type": "text", "text": "crops"}], max_tokens=50, system=None)
+
+    parsed = asyncio.run(_run())
+    assert calls == [w.HAIKU_SCOREBOARD_MODEL, w.DETECT_MODEL]
+    assert parsed == {"scoreboard": False}
