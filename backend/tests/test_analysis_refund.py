@@ -71,3 +71,23 @@ def test_failure_path_refunds_before_reraise():
     src = inspect.getsource(w.AiDetectWorker._detect_plays)
     # the except block refunds, then re-raises so base.py marks the job errored
     assert "_refund_usage(job_id)" in src
+
+
+def test_zero_frames_and_all_batches_failed_are_refunded():
+    # A run that analyzed nothing must not return as a success. Both cases raise,
+    # and the except block above refunds the credit.
+    assert w.refund_decision(extracted_frames=0, failed_batches=0, total_batches=0) == "zero_frames"
+    assert w.refund_decision(extracted_frames=100, failed_batches=8, total_batches=8) == "all_batches_failed"
+    # A partial failure still delivered the windows that worked.
+    assert w.refund_decision(extracted_frames=100, failed_batches=3, total_batches=8) is None
+    assert w.refund_decision(extracted_frames=100, failed_batches=0, total_batches=8) is None
+
+    src = inspect.getsource(w.AiDetectWorker._detect_plays)
+    assert src.count("refund_decision(") >= 2
+    assert "No frames extracted; refunding the analysis credit" in src
+    assert "All {len(batches)} analysis batches failed; refunding the analysis credit" in src
+    # Both branches raise into the refund path instead of returning a success.
+    for needle in ("No frames extracted; refunding the analysis credit",
+                   "All {len(batches)} analysis batches failed; refunding the analysis credit"):
+        idx = src.index(needle)
+        assert "raise RuntimeError" in src[max(0, idx - 80):idx + len(needle)]

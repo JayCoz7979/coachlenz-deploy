@@ -21,6 +21,7 @@ across all workers within **~20 seconds**. That's it.
 |-----|--------------|-------------|---------------|
 | `rerun_confirmation` | Require confirmation + notify all team coaches before a 2nd billable analysis on already-analyzed film | `RERUN_CONFIRMATION_ENABLED` | **On** |
 | `recruiting_consent` | Require a per-player directory-disclosure attestation before minting a public recruiting link | `RECRUITING_CONSENT_ENABLED` | **Off** |
+| `detect_batch_api` | Queue fast-path film analysis and scoreboard reads on the Message Batches API (about half the token price). Deep stays synchronous. | `DETECT_USE_BATCH_API` | **Off** |
 
 > `recruiting_consent` is intentionally **off** until the attorney finalizes the
 > attestation text in `services/legal.py` (`RECRUITING_DIRECTORY_VERSION`,

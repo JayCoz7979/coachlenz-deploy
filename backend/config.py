@@ -70,14 +70,21 @@ class Settings(BaseSettings):
     DETECT_FAST_RESULT_VERIFY_CONF: float = 0.75   # a shot at/below this confidence is re-checked
     DETECT_FAST_RESULT_VERIFY_MAX: int = 8         # cap re-checked shots per batch (cost guard)
 
-    # Dead-time skip (basketball fast COGS lever). Basketball film is full of static
-    # stretches — timeouts, huddles, dead balls, free-throw set-ups — that cost a full
-    # vision call for no play. When enabled, each candidate window is scored locally by
-    # inter-frame motion (no API cost) and clearly-static windows are skipped before they
-    # are sent to Claude. OFF by default + fail-safe (a scoring error never skips a
-    # window); validate the cost saving AND recall on a test run before enabling.
-    DETECT_DEADTIME_SKIP: bool = False
+    # Dead-time skip (basketball fast). Basketball film is full of static stretches
+    # (timeouts, huddles, dead balls, free-throw set-ups) that cost a full vision call
+    # for no play. Each candidate window is scored locally by inter-frame motion (no
+    # API cost) and clearly-static windows are dropped BEFORE the segment cap, so the
+    # cap is spent on live action. ON by default. Fail-safe: a scoring error never
+    # skips a window, and the skip never drops every window.
+    DETECT_DEADTIME_SKIP: bool = True
     DETECT_DEADTIME_MOTION_MIN: float = 2.0   # mean abs 64x64 grayscale frame-diff below this = static
+
+    # Message Batches API for the fast path and the scoreboard timeline (50% off
+    # input and output). OFF by default: a game stays on the synchronous API, which
+    # is what coaches get today. Deep mode ignores this flag because its passes
+    # depend on each other inside a window. Set DETECT_USE_BATCH_API=true, or flip
+    # the detect_batch_api admin toggle, to queue those calls instead.
+    DETECT_USE_BATCH_API: bool = False
 
     # Scoreboard score-delta reconciliation (basketball accuracy fix without Opus). The
     # score bug is ground truth: the total only ticks up on a make, by the exact point

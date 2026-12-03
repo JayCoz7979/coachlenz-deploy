@@ -34,7 +34,11 @@ SUBSCRIPTION_TIERS = {
 
 # ── Credits per analysis (LOCKED). deep+grade basketball (60) is PROVISIONAL, pending
 #    a validation run, treat as TBD, not final. ──
-STANDARD_CREDITS = {"football": 29, "basketball": 27, "flag": 22}
+# `flag` and `flag_football` are the same price. The sport id stored on a game
+# is `flag_football`; looking that key up used to miss and fall through to the
+# football default (29). Both keys are listed so a direct catalog lookup and
+# credits_for() agree.
+STANDARD_CREDITS = {"football": 29, "basketball": 27, "flag": 22, "flag_football": 22}
 DEEP_GRADE_CREDITS = {"football": 55, "basketball": 60}   # basketball TBD (provisional)
 # Minimum credits for any real run (guards the fixed per-run overhead on a tiny
 # segment). This is NOT a "re-analysis discount": re-running detection costs the full
@@ -43,6 +47,20 @@ DEEP_GRADE_CREDITS = {"football": 55, "basketball": 60}   # basketball TBD (prov
 MIN_RUN_CREDITS = 9
 _DEFAULT_STANDARD = 29    # safe fallback for an unlisted sport (highest standard)
 _DEFAULT_DEEP = 55
+
+
+def _sport_key(sport: Optional[str]) -> str:
+    """Normalize a sport id to the credits table.
+
+    Games store ``flag_football``. Older call sites and the locked price table
+    also say ``flag``. Hyphens and spaces collapse so either form hits the
+    22-credit flag price instead of the football default.
+    """
+    s = (sport or "football").strip().lower().replace("-", " ").replace("_", " ")
+    s = " ".join(s.split())
+    if s in ("flag", "flag football"):
+        return "flag_football"
+    return s.replace(" ", "_")
 
 
 def credits_for(sport: Optional[str], deep: bool, is_rerun: bool = False) -> int:
@@ -55,7 +73,7 @@ def credits_for(sport: Optional[str], deep: bool, is_rerun: bool = False) -> int
     only so callers can require confirmation and staff notification before a second full
     charge on already-analyzed film. Regenerating the REPORT from stored events is a
     separate, free action (no re-detection)."""
-    s = (sport or "football").strip().lower()
+    s = _sport_key(sport)
     if deep:
         return DEEP_GRADE_CREDITS.get(s, _DEFAULT_DEEP)
     return STANDARD_CREDITS.get(s, _DEFAULT_STANDARD)

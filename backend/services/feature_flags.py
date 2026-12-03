@@ -31,6 +31,12 @@ FLAGS: dict[str, dict] = {
         "category": "Compliance",
         "env_default": "RECRUITING_CONSENT_ENABLED",
     },
+    "detect_batch_api": {
+        "label": "Film analysis Batch API",
+        "description": "Queue fast-path detection and scoreboard reads on the Message Batches API (about half the token price). The run waits for the batch. Deep analysis stays synchronous. Off leaves every game on the live API.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_USE_BATCH_API",
+    },
 }
 
 _TTL_SECONDS = 20.0
