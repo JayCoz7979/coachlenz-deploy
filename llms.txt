@@ -1,7 +1,8 @@
 # CoachLenz
 
 > AI film-analyst OS for coaches. Upload game film, get a coordinator-style breakdown;
-> or chart a game live for free. FastAPI + Next.js, Railway Postgres + Cloudflare R2.
+> or unlock the Live Tracker ($7 one-time) to chart a game live. The printable
+> Halftime Sheet PDF (stat kit) is free. FastAPI + Next.js, Railway Postgres + Cloudflare R2.
 
 ## For agents
 - [AGENTS.md](AGENTS.md): how an agent operates CoachLenz (API, MCP server, tools, UATP).
