@@ -167,10 +167,38 @@ test('primary sideline controls are at least 44px tall', () => {
 })
 
 test('no SMS copy and no "free forever" on the logger or landing page', () => {
-  for (const rel of ['app/live/[id]/page.tsx', 'app/live/page.tsx', 'app/live-tracker/page.tsx', 'components/live/Paywall.tsx']) {
+  const pages = [
+    'app/live/[id]/page.tsx',
+    'app/live/page.tsx',
+    'app/live-tracker/page.tsx',
+    'components/live/Paywall.tsx',
+    'app/sample/[sport]/SampleView.tsx',
+    'app/settings/billing/page.tsx',
+    'app/dashboard/page.tsx',
+    'app/page.tsx',
+  ]
+  for (const rel of pages) {
     // Rendered copy only: drop comments (which document what NOT to say).
     const text = src(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     assert.doesNotMatch(text, /\bSMS\b|text message/i, rel)
     assert.doesNotMatch(text, /free forever|no card, ever|\$0 forever/i, rel)
+    // A bare "Start free" or "the logger/tracker is free" on a page that also
+    // mentions the logger or tracker implies the $7 Live Tracker is free. The
+    // 14-day plan trial ("Start your free trial" / "Start Free Trial") and the
+    // free Halftime Sheet PDF stay.
+    const aboutLogger = /\b(live\s*game\s*logger|live\s*tracker|logger)\b/i.test(text)
+    if (aboutLogger) {
+      assert.doesNotMatch(text, /\bstart free\b(?!\s*trial)/i, rel)
+      const sentences = text.split(/(?<=[.!?])\s+|\n+/)
+      for (const sentence of sentences) {
+        if (!/\b(live\s*game\s*logger|live\s*tracker|logger)\b/i.test(sentence)) continue
+        if (/\b(pdf|halftime sheet|stat kit)\b/i.test(sentence)) continue
+        assert.doesNotMatch(
+          sentence,
+          /\bfree forever\b|\balways free\b|\bfree live(?:\s+game)?\s+(?:logger|tracker)\b|\b(?:live\s*(?:game\s*)?(?:logger|tracker)|logger)\s+is\s+(?:always\s+)?free\b/i,
+          `${rel}: ${sentence.trim().slice(0, 160)}`,
+        )
+      }
+    }
   }
 })

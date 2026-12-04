@@ -62,7 +62,7 @@ export default function SampleView({ sport }: { sport: string }) {
           onClick={() => track('cta_click', { cta: `sample-${sport}` })}
           className="btn-primary text-lg px-8 py-3 inline-block"
         >
-          Start free
+          Start your free trial
         </Link>
         <p className="text-sm text-gray-500 mt-4">
           Curious what film breakdown costs you in a season?{' '}
