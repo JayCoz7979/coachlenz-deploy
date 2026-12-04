@@ -1,8 +1,10 @@
 import json
+import logging
 import re
 import anthropic
 from typing import List, Dict, Any
 from backend.config import settings
+from backend.services import model_tiering
 
 # ASYNC client: the sync client blocks the reports worker's event loop for the full
 # 30-90s of an LLM call, stalling every other queued report and the stuck-job watchdog.
@@ -11,6 +13,37 @@ client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
 # Single source of truth: the report model comes from config (env-overridable),
 # not a hardcode. Keeps config.ANTHROPIC_MODEL honest instead of drifting from it.
 MODEL = settings.ANTHROPIC_MODEL
+
+
+def _report_flag_default() -> bool:
+    """The report_model_next env default, used when the caller read no flag."""
+    return bool(model_tiering.env_flags(settings).get(model_tiering.FLAG_REPORT))
+
+
+async def _create_report_message(*, system: str, prompt: str, max_tokens: int,
+                                 report_next: bool):
+    """One report-prose call. With report_model_next off and no REPORT_MODEL_ID the
+    request is exactly today's: model=MODEL, the same max_tokens, no extra fields.
+    With the flag on (or REPORT_MODEL_ID set to a 5.x id) a 5.x model gets thinking
+    and effort through extra_body and a max_tokens sized for the new tokenizer."""
+    if model_tiering.STARTUP_PROBLEM:          # bad model setting: refuse here, not at boot
+        model_tiering.require_valid_settings(settings)
+    model = model_tiering.report_model(settings, report_next=report_next)
+    kwargs = {"model": model, "max_tokens": max_tokens, "system": system,
+              "messages": [{"role": "user", "content": prompt}]}
+    if report_next or model != MODEL:
+        fields, mt = model_tiering.request_fields(model, "report", settings, max_tokens)
+        if fields:
+            kwargs["max_tokens"] = mt
+            kwargs["extra_body"] = fields
+    message = await client.messages.create(**kwargs)
+    # A 5.x report model spends thinking tokens out of max_tokens, so a cut-off
+    # report is now possible. Log it; the request and the parse are unchanged.
+    if getattr(message, "stop_reason", None) == "max_tokens":
+        logging.getLogger(__name__).warning(
+            "[report_writer] report prose hit max_tokens (model %s, max_tokens %s); "
+            "the last sections may be missing", model, kwargs["max_tokens"])
+    return message
 
 
 def _first_text(message) -> str:
@@ -192,11 +225,25 @@ async def generate_prose_sections(
     tendency_summary: Dict[str, Any],
     report_type: str,
     is_trial: bool = False,
+    report_next: bool | None = None,
+    computed_stats: Dict[str, Any] | None = None,
 ) -> List[Dict[str, Any]]:
-    """Returns sections shaped as [{heading, body, insight_type}] for the report viewer."""
+    """Returns sections shaped as [{heading, body, insight_type}] for the report viewer.
+
+    report_next: the report_model_next flag as the caller read it once for this
+    report. None falls back to the env default (off), so existing callers are
+    unchanged.
+
+    computed_stats: basketball only. The worker passes it only when the
+    report_computed_stats flag is on; None (the default) leaves the prompt
+    byte-identical to today."""
+    if report_next is None:
+        report_next = _report_flag_default()
 
     if sport == "basketball":
-        return await _generate_basketball_sections(tendency_summary, report_type, is_trial)
+        return await _generate_basketball_sections(tendency_summary, report_type, is_trial,
+                                                   report_next=report_next,
+                                                   computed_stats=computed_stats)
 
     plays = _total_plays(tendency_summary)
 
@@ -223,7 +270,8 @@ async def generate_prose_sections(
     if report_type == "self_scout":
         if (scouting.get("self_scout") or {}).get("available"):
             return await _generate_self_scout_sections(
-                tendency_summary, scouting, plays, off_plays, def_plays, st_plays, is_trial)
+                tendency_summary, scouting, plays, off_plays, def_plays, st_plays, is_trial,
+                report_next=report_next)
         # Requested a self-scout but there's no offense to analyze — say so plainly
         # rather than silently handing back an opponent-framed report.
         return [{
@@ -539,11 +587,10 @@ BODY FORMAT (a coach scans this fast, do NOT write essays):
 
 Return ONLY the JSON array, nothing else."""
 
-    message = await client.messages.create(
-        model=MODEL,
+    message = await _create_report_message(
+        system=SYSTEM_PROMPT_FOOTBALL, prompt=prompt,
         max_tokens=16000,  # headroom so a long report isn't truncated mid-section
-        system=SYSTEM_PROMPT_FOOTBALL,
-        messages=[{"role": "user", "content": prompt}],
+        report_next=report_next,
     )
     raw = _first_text(message)
     sections = _parse_report_sections(raw)
@@ -558,7 +605,8 @@ Return ONLY the JSON array, nothing else."""
 
 
 async def _generate_self_scout_sections(tendency_summary, scouting, plays,
-                                        off_plays, def_plays, st_plays, is_trial):
+                                        off_plays, def_plays, st_plays, is_trial,
+                                        report_next: bool = False):
     """Self-scout report: 'what am I giving away before someone else finds it?'
     Built from scouting.self_scout (predictability / winning concepts / self-inflicted),
     the same analytics as the opponent report, turned inward."""
@@ -639,11 +687,10 @@ BODY FORMAT (a coach scans this fast, do NOT write essays):
 
 Return ONLY the JSON array, nothing else."""
 
-    message = await client.messages.create(
-        model=MODEL,
+    message = await _create_report_message(
+        system=SYSTEM_PROMPT_FOOTBALL, prompt=prompt,
         max_tokens=16000,  # headroom so a long report isn't truncated mid-section
-        system=SYSTEM_PROMPT_FOOTBALL,
-        messages=[{"role": "user", "content": prompt}],
+        report_next=report_next,
     )
     sections = _parse_report_sections(_first_text(message))
     if is_trial:
@@ -977,6 +1024,8 @@ async def _generate_basketball_sections(
     tendency_summary: Dict[str, Any],
     report_type: str,
     is_trial: bool = False,
+    report_next: bool = False,
+    computed_stats: Dict[str, Any] | None = None,
 ) -> List[Dict[str, Any]]:
     """Basketball-specific scouting report — full game prep intelligence."""
     total = _total_plays(tendency_summary)
@@ -1005,12 +1054,19 @@ async def _generate_basketball_sections(
         for i, s in enumerate(sections_spec)
     )
 
+    # report_computed_stats (off by default): deterministic counts from saved plays.
+    # None keeps the prompt byte-identical to today.
+    _computed_block = ""
+    if computed_stats is not None:
+        from backend.services.computed_stats import prompt_block
+        _computed_block = prompt_block(computed_stats)
+
     prompt = f"""Sport: Basketball
 Report Type: {report_type}
 Sample Size: {total} total events (offense: {off}, defense: {def_plays})
 
 TENDENCY DATA:
-{json.dumps(tendency_summary, indent=2)}
+{json.dumps(tendency_summary, indent=2)}{_computed_block}
 
 Write a complete basketball opponent scouting report as a JSON array. Each element: {{"heading": "...", "insight_type": "...", "body": "..."}}.
 
@@ -1028,11 +1084,10 @@ BODY FORMAT (a coach scans this fast, do NOT write essays):
 
 Return ONLY the JSON array, nothing else."""
 
-    message = await client.messages.create(
-        model=MODEL,
+    message = await _create_report_message(
+        system=SYSTEM_PROMPT_BASKETBALL, prompt=prompt,
         max_tokens=16000,  # a full basketball report is ~20 sections; 7000 truncated the tail (Scout's Note, coach notes)
-        system=SYSTEM_PROMPT_BASKETBALL,
-        messages=[{"role": "user", "content": prompt}],
+        report_next=report_next,
     )
     raw = _first_text(message)
     sections = _parse_report_sections(raw)
@@ -1047,6 +1102,7 @@ Return ONLY the JSON array, nothing else."""
 
 
 async def suggest_tags(event_description: str) -> List[str]:
+    model_tiering.require_ready("suggest_tags")
     message = await client.messages.create(
         model=MODEL,
         max_tokens=200,

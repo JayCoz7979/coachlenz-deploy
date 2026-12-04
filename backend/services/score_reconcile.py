@@ -204,6 +204,36 @@ def _stable_total_after(norm, t, window):
     return None
 
 
+RECHECK_MAX_GAP_S = 20.0     # reads closer than this are checked against RECHECK_MAX_RISE
+# Two scores can land inside 20 s: a three, then a layup at the other end, is 5
+# points; a three each way is 6. So a rise of up to 6 between two reads under
+# 20 s apart is plausible and passes. A larger rise is checked as a likely
+# digit misread. A false alarm costs only one Sonnet re-read of the slice.
+RECHECK_MAX_RISE = 6
+
+
+def slice_fails_reconciliation(reads, max_gap_s=RECHECK_MAX_GAP_S):
+    """True when one timeline slice's own reads break the score-delta rules.
+
+    Used by the scoreboard_model_next fallback (worker_ai_detect.py): a slice
+    read by the next scoreboard model that fails this check is re-read once on
+    the Sonnet scoreboard model. Within one slice (a few frames, tens of
+    seconds), consecutive kept reads (same filters as reconcile: legible, conf
+    at or above MIN_READ_CONF) must never see the TOTAL go down, and must never
+    see it rise by more than RECHECK_MAX_RISE (6, two scores) between reads less
+    than ``max_gap_s`` apart. Either most likely means a digit was misread. A slice with fewer than two kept reads cannot be
+    checked and passes. Pure, no model call.
+    """
+    norm = _norm_reads(reads)
+    for a, b in zip(norm, norm[1:]):
+        d = b["total"] - a["total"]
+        if d < 0:
+            return True
+        if d > RECHECK_MAX_RISE and (b["t"] - a["t"]) < max_gap_s:
+            return True
+    return False
+
+
 def _is_shot(p):
     return (p.get("event_type") or "") == "shot" and isinstance(p.get("time_seconds"), (int, float))
 
