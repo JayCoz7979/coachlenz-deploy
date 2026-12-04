@@ -31,6 +31,30 @@ FLAGS: dict[str, dict] = {
         "category": "Compliance",
         "env_default": "RECRUITING_CONSENT_ENABLED",
     },
+    "detect_batch_api": {
+        "label": "Film analysis Batch API",
+        "description": "Queue fast-path detection and scoreboard reads on the Message Batches API (about half the token price). The run waits for the batch. Deep analysis stays synchronous. Off leaves every game on the live API.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_USE_BATCH_API",
+    },
+    "detect_deadtime_skip": {
+        "label": "Basketball dead-time skip",
+        "description": "On basketball fast, drop static windows before the coverage cap. Full coverage always keeps those windows. The admin row wins over DETECT_DEADTIME_SKIP. With no row, that env default is used.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_DEADTIME_SKIP",
+    },
+    "detect_deadtime_fill_cap": {
+        "label": "Fill the cap with live windows",
+        "description": "Off (the default) keeps a long basketball film cost-neutral with today's prod: after static windows are dropped, the coverage cap shrinks by the same fraction. On fills the original cap with live windows, which sends more calls. The admin row wins over DETECT_DEADTIME_FILL_CAP.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_DEADTIME_FILL_CAP",
+    },
+    "scoreboard_haiku": {
+        "label": "Haiku scoreboard reads",
+        "description": "Read the score bug with Haiku instead of Sonnet. Off uses Sonnet. Turn on only after Haiku and Sonnet agree on 3 or more staging films with a score bug: at least 98% digit agreement and no change in scoring plays. A Haiku reply that is not valid JSON is retried on Sonnet.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_SCOREBOARD_HAIKU",
+    },
 }
 
 _TTL_SECONDS = 20.0

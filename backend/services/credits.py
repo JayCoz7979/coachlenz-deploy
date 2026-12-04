@@ -34,7 +34,11 @@ SUBSCRIPTION_TIERS = {
 
 # ── Credits per analysis (LOCKED). deep+grade basketball (60) is PROVISIONAL, pending
 #    a validation run, treat as TBD, not final. ──
-STANDARD_CREDITS = {"football": 29, "basketball": 27, "flag": 22}
+# `flag` and `flag_football` are the same price. The sport id stored on a game
+# is `flag_football`; looking that key up used to miss and fall through to the
+# football default (29). Both keys are listed so a direct catalog lookup and
+# credits_for() agree.
+STANDARD_CREDITS = {"football": 29, "basketball": 27, "flag": 22, "flag_football": 22}
 DEEP_GRADE_CREDITS = {"football": 55, "basketball": 60}   # basketball TBD (provisional)
 # Minimum credits for any real run (guards the fixed per-run overhead on a tiny
 # segment). This is NOT a "re-analysis discount": re-running detection costs the full
@@ -43,6 +47,20 @@ DEEP_GRADE_CREDITS = {"football": 55, "basketball": 60}   # basketball TBD (prov
 MIN_RUN_CREDITS = 9
 _DEFAULT_STANDARD = 29    # safe fallback for an unlisted sport (highest standard)
 _DEFAULT_DEEP = 55
+
+
+def _sport_key(sport: Optional[str]) -> str:
+    """Normalize a sport id to the credits table.
+
+    Games store ``flag_football``. Older call sites and the locked price table
+    also say ``flag``. Hyphens and spaces collapse so either form hits the
+    22-credit flag price instead of the football default.
+    """
+    s = (sport or "football").strip().lower().replace("-", " ").replace("_", " ")
+    s = " ".join(s.split())
+    if s in ("flag", "flag football"):
+        return "flag_football"
+    return s.replace(" ", "_")
 
 
 def credits_for(sport: Optional[str], deep: bool, is_rerun: bool = False) -> int:
@@ -55,7 +73,7 @@ def credits_for(sport: Optional[str], deep: bool, is_rerun: bool = False) -> int
     only so callers can require confirmation and staff notification before a second full
     charge on already-analyzed film. Regenerating the REPORT from stored events is a
     separate, free action (no re-detection)."""
-    s = (sport or "football").strip().lower()
+    s = _sport_key(sport)
     if deep:
         return DEEP_GRADE_CREDITS.get(s, _DEFAULT_DEEP)
     return STANDARD_CREDITS.get(s, _DEFAULT_STANDARD)
@@ -252,7 +270,14 @@ async def spend(db: AsyncSession, org_id, n: int, ref: str) -> bool:
 
 
 async def refund_for_job(db: AsyncSession, ref: str) -> None:
-    """Reverse the spend tied to a job. Idempotent (no spend, or already refunded)."""
+    """Reverse the spend tied to a job. Idempotent (no spend, or already refunded).
+
+    The wallet row is locked before the "already refunded" check. Two overlapping
+    calls used to both observe no refund row and credit the job twice. The partial
+    unique index on refund refs is the backstop if the lock is not honored.
+    """
+    from sqlalchemy.exc import IntegrityError
+
     from backend.models.credits import CreditLedger
     if not ref:
         return
@@ -260,17 +285,23 @@ async def refund_for_job(db: AsyncSession, ref: str) -> None:
         CreditLedger.kind == "spend", CreditLedger.ref == ref).limit(1))).scalar_one_or_none()
     if not spent:
         return
+    row = await _ensure(db, org_id=spent.organization_id)
     already = await db.execute(select(CreditLedger.id).where(
         CreditLedger.kind == "refund", CreditLedger.ref == ref).limit(1))
     if already.scalar_one_or_none():
         return
-    row = await _ensure(db, org_id=spent.organization_id)
     inc_back = -spent.included_delta
     pur_back = -spent.purchased_delta
-    row.included += inc_back
-    row.purchased += pur_back
-    db.add(_ledger(spent.organization_id, "refund", inc_back + pur_back, inc_back, pur_back,
-                   ref=ref, note="analysis failed"))
+    try:
+        async with db.begin_nested():
+            row.included += inc_back
+            row.purchased += pur_back
+            db.add(_ledger(spent.organization_id, "refund", inc_back + pur_back, inc_back, pur_back,
+                           ref=ref, note="analysis failed"))
+            await db.flush()
+    except IntegrityError:
+        await db.refresh(row)
+        return
 
 
 async def forfeit(db: AsyncSession, org_id) -> None:
