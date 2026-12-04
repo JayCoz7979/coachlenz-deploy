@@ -27,7 +27,7 @@ Two categories, handled very differently:
 | `RESEND_API_KEY` | Resend | 90 days | external |
 | `TWILIO_AUTH_TOKEN` | Twilio | 90 days | external |
 | `SENTRY_DSN` | Sentry | as needed | external |
-| `ADMIN_PASSWORD` | app admin seed | **rotate now** (still defaults to `ChangeMeNow!`) | app-owned |
+| `ADMIN_PASSWORD` | app admin seed | **rotate now** (still defaults to `[redacted]`) | app-owned |
 
 ## Procedures
 

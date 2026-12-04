@@ -124,7 +124,7 @@ Still to set/confirm:
 - **`FERNET_KEY`** and **`STRIPE_*`** (key / webhook secret / price IDs) when billing goes live.
 
 Hygiene:
-- **`ADMIN_PASSWORD` default `"ChangeMeNow!"`** -> FIXED (#146). Default is now `""`
+- **`ADMIN_PASSWORD` default `"[redacted]"`** -> FIXED (#146). Default is now `""`
   (nothing reads `settings.ADMIN_PASSWORD`; `seed.py` already refuses empty/weak).
 - **`.env.example` drift** -> FIXED (#146). Rewritten to mirror `config.py` exactly:
   correct `ANTHROPIC_MODEL` (4-6), the real three `STRIPE_PRICE_*`, and the ~13 vars
