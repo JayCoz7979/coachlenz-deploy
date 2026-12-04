@@ -1,0 +1,293 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["report_type", "prompt_version", "status", "coach_summary", "final_score", "team_shooting", "player_lines", "free_throws", "free_throw_flags", "scoring_runs", "strengths", "practice_fixes", "patterns", "spot_check", "needs_review", "data_quality"],
+  "properties": {
+    "report_type": {"type": "string", "enum": ["fullgame"]},
+    "prompt_version": {"type": "string", "enum": ["fullgame-3"]},
+    "status": {"type": "string", "enum": ["complete", "partial", "failed"]},
+    "coach_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["headline", "score_line", "strengths", "practice_fixes", "check_first", "data_warnings"],
+      "properties": {
+        "headline": {"type": "string"},
+        "score_line": {"type": "string"},
+        "strengths": {"type": "array", "items": {"type": "string"}},
+        "practice_fixes": {"type": "array", "items": {"type": "string"}},
+        "check_first": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
+        "data_warnings": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "final_score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home", "away", "method", "scoreboard_read_t_sec", "scoreboard_home", "scoreboard_away", "event_score_t_sec", "event_score_home", "event_score_away", "agrees", "confidence", "is_confirmed_final", "evidence_t_secs", "note"],
+      "properties": {
+        "home": {"type": ["integer", "null"]},
+        "away": {"type": ["integer", "null"]},
+        "method": {"type": "string", "enum": ["scoreboard", "last_event_score_after", "unknown"]},
+        "scoreboard_read_t_sec": {"type": ["number", "null"]},
+        "scoreboard_home": {"type": ["integer", "null"]},
+        "scoreboard_away": {"type": ["integer", "null"]},
+        "event_score_t_sec": {"type": ["number", "null"]},
+        "event_score_home": {"type": ["integer", "null"]},
+        "event_score_away": {"type": ["integer", "null"]},
+        "agrees": {"type": ["boolean", "null"]},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+        "is_confirmed_final": {"type": "boolean"},
+        "evidence_t_secs": {"type": "array", "items": {"type": "number"}},
+        "note": {"type": "string"}
+      }
+    },
+    "team_shooting": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["team", "attempts", "made", "missed", "unknown_result", "three_attempts", "three_made", "by_zone"],
+        "properties": {
+          "team": {"type": "string", "enum": ["home", "away"]},
+          "attempts": {"type": "integer"},
+          "made": {"type": "integer"},
+          "missed": {"type": "integer"},
+          "unknown_result": {"type": "integer"},
+          "three_attempts": {"type": "integer"},
+          "three_made": {"type": "integer"},
+          "by_zone": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["zone", "attempts", "made", "missed", "unknown_result"],
+              "properties": {
+                "zone": {"type": "string"},
+                "attempts": {"type": "integer"},
+                "made": {"type": "integer"},
+                "missed": {"type": "integer"},
+                "unknown_result": {"type": "integer"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "player_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["team", "jersey", "attempts", "made", "missed", "unknown_result", "evidence_t_secs"],
+        "properties": {
+          "team": {"type": "string", "enum": ["home", "away"]},
+          "jersey": {"type": "string"},
+          "attempts": {"type": "integer"},
+          "made": {"type": "integer"},
+          "missed": {"type": "integer"},
+          "unknown_result": {"type": "integer"},
+          "evidence_t_secs": {"type": "array", "items": {"type": "number"}}
+        }
+      }
+    },
+    "free_throws": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home", "away"],
+      "properties": {
+        "home": {"type": "object", "additionalProperties": false, "required": ["attempts", "made"], "properties": {"attempts": {"type": "integer"}, "made": {"type": "integer"}}},
+        "away": {"type": "object", "additionalProperties": false, "required": ["attempts", "made"], "properties": {"attempts": {"type": "integer"}, "made": {"type": "integer"}}}
+      }
+    },
+    "free_throw_flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t_sec", "team", "issue", "note"],
+        "properties": {
+          "t_sec": {"type": "number"},
+          "team": {"type": ["string", "null"], "enum": ["home", "away", null]},
+          "issue": {"type": "string"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "scoring_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["team", "points_for", "points_against", "start_t_sec", "end_t_sec", "start_home", "start_away", "end_home", "end_away", "confidence", "evidence_t_secs"],
+        "properties": {
+          "team": {"type": "string", "enum": ["home", "away"]},
+          "points_for": {"type": "integer"},
+          "points_against": {"type": "integer"},
+          "start_t_sec": {"type": "number"},
+          "end_t_sec": {"type": "number"},
+          "start_home": {"type": ["integer", "null"]},
+          "start_away": {"type": ["integer", "null"]},
+          "end_home": {"type": ["integer", "null"]},
+          "end_away": {"type": ["integer", "null"]},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "evidence_t_secs": {"type": "array", "items": {"type": "number"}}
+        }
+      }
+    },
+    "strengths": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/claim"}},
+    "practice_fixes": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/claim"}},
+    "patterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "team", "zone", "text", "confidence", "stat_refs", "evidence_t_secs"],
+        "properties": {
+          "kind": {"type": "string", "enum": ["shot_zone", "shot_quality", "scoring_run", "free_throw", "turnover"]},
+          "team": {"type": "string", "enum": ["home", "away", "both"]},
+          "zone": {"type": ["string", "null"]},
+          "text": {"type": "string"},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "stat_refs": {"$ref": "#/$defs/stat_refs"},
+          "evidence_t_secs": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "number"}}
+        }
+      }
+    },
+    "spot_check": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rank", "t_sec", "film_time", "category", "what_to_check", "why"],
+        "properties": {
+          "rank": {"type": "integer"},
+          "t_sec": {"type": "number"},
+          "film_time": {"type": "string"},
+          "category": {"type": "string", "enum": ["score_read", "free_throw", "dead_time_leak", "make_miss", "jersey", "excluded_event", "duplicate", "run_key_play"]},
+          "what_to_check": {"type": "string"},
+          "why": {"type": "string"}
+        }
+      }
+    },
+    "needs_review": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t_sec", "reason", "note"],
+        "properties": {
+          "t_sec": {"type": "number"},
+          "reason": {"type": "string", "enum": ["score_mismatch", "score_anomaly", "free_throw_flag", "dead_time_leak", "stats_inconsistency", "unknown_result", "low_confidence", "jersey_not_legible", "dead_time_event_excluded", "duplicate_collapsed", "other"]},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "data_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["counts_are_complete", "safe_to_replace_prior_run", "stats_scope", "candidate_batches", "batches_analyzed", "failed_batches", "failed_ratio", "coverage_ratio", "truncated", "live_batches_dropped_by_thinning", "dead_time_batches_skipped", "dead_time_windows", "excluded", "shots_without_legible_jersey", "scoreboard", "event_counts", "dead_time_leak_t_secs", "warnings"],
+      "properties": {
+        "counts_are_complete": {"type": "boolean"},
+        "safe_to_replace_prior_run": {"type": "boolean"},
+        "stats_scope": {"type": "string"},
+        "candidate_batches": {"type": "integer"},
+        "batches_analyzed": {"type": "integer"},
+        "failed_batches": {"type": "integer"},
+        "failed_ratio": {"type": "number"},
+        "coverage_ratio": {"type": "number"},
+        "truncated": {"type": "boolean"},
+        "live_batches_dropped_by_thinning": {"type": ["integer", "null"]},
+        "dead_time_batches_skipped": {"type": ["integer", "null"]},
+        "dead_time_windows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start_sec", "end_sec", "reason"],
+            "properties": {"start_sec": {"type": "number"}, "end_sec": {"type": "number"}, "reason": {"type": "string"}}
+          }
+        },
+        "excluded": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dead_time_events", "dead_time_event_t_secs", "duplicates_collapsed", "duplicate_t_secs", "rejected_by_triage"],
+          "properties": {
+            "dead_time_events": {"type": "integer"},
+            "dead_time_event_t_secs": {"type": "array", "items": {"type": "number"}},
+            "duplicates_collapsed": {"type": "integer"},
+            "duplicate_t_secs": {"type": "array", "items": {"type": "number"}},
+            "rejected_by_triage": {"type": "integer"}
+          }
+        },
+        "shots_without_legible_jersey": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["home", "away"],
+          "properties": {"home": {"type": "integer"}, "away": {"type": "integer"}}
+        },
+        "scoreboard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reads_raw", "reads_legible", "reads_accepted_after_collapse", "anomalies"],
+          "properties": {
+            "reads_raw": {"type": "integer"},
+            "reads_legible": {"type": "integer"},
+            "reads_accepted_after_collapse": {"type": "integer"},
+            "anomalies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["t_sec", "issue", "read_home", "read_away", "note"],
+                "properties": {
+                  "t_sec": {"type": "number"},
+                  "issue": {"type": "string"},
+                  "read_home": {"type": ["integer", "null"]},
+                  "read_away": {"type": ["integer", "null"]},
+                  "note": {"type": "string"}
+                }
+              }
+            }
+          }
+        },
+        "event_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shots_after_cleaning", "free_throws_after_cleaning", "events_in_scope"],
+          "properties": {
+            "shots_after_cleaning": {"type": "integer"},
+            "free_throws_after_cleaning": {"type": "integer"},
+            "events_in_scope": {"type": "integer"}
+          }
+        },
+        "dead_time_leak_t_secs": {"type": "array", "items": {"type": "number"}},
+        "warnings": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "$defs": {
+    "stat_refs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "value"],
+        "properties": {"path": {"type": "string"}, "value": {"type": "number"}}
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "basis", "confidence", "stat_refs", "evidence_t_secs"],
+      "properties": {
+        "text": {"type": "string"},
+        "basis": {"type": "string", "enum": ["team_shooting", "zone_counts", "player_lines", "scoring_runs", "scoreboard", "free_throws"]},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+        "stat_refs": {"$ref": "#/$defs/stat_refs"},
+        "evidence_t_secs": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "number"}}
+      }
+    }
+  }
+}

@@ -78,3 +78,45 @@ def vision_scale_filter(max_edge: int = SONNET_MAX_LONG_EDGE) -> str:
         f"scale={edge}:{edge}:force_original_aspect_ratio=decrease,"
         f"scale=trunc(iw/2)*2:trunc(ih/2)*2"
     )
+
+
+# ── Model to tier (film eval chunk 2) ────────────────────────────────────────
+# High-resolution tier: padded long edge up to 2576 px and up to 4784 visual
+# tokens per image. Models on it, per the vision and pricing pages (read
+# 2026-12-04): Opus 4.8 and the 5.x line. Every other model is standard.
+# backend/evals/film_model_eval/pricing.py holds the same map (image_tier);
+# a test keeps the two equal.
+HIGH_RES_MAX_EDGE = 2576
+HIGH_RES_MAX_TOKENS = 4784
+STANDARD_TIER = "standard"
+HIGH_RES_TIER = "high_res"
+HIGH_RES_MODELS = frozenset({
+    "claude-opus-4-8",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "claude-haiku-5-5",
+    "claude-fable-5-2",
+})
+
+
+def model_tier(model: str) -> str:
+    return HIGH_RES_TIER if model in HIGH_RES_MODELS else STANDARD_TIER
+
+
+def tier_limits(tier: str) -> tuple[int, int]:
+    """(max_edge, max_tokens) for a tier."""
+    if tier == HIGH_RES_TIER:
+        return HIGH_RES_MAX_EDGE, HIGH_RES_MAX_TOKENS
+    return STANDARD_MAX_EDGE, STANDARD_MAX_TOKENS
+
+
+def send_tier(model: str, *, hires_opt_in: bool) -> str:
+    """Tier to fit an image to before sending it to ``model``.
+
+    Standard unless the model is high-res AND the caller opted in. With the
+    opt-in off, a high-res model gets the same pixels a standard model sees
+    today, so turning a next-model flag on does not change image cost or detail.
+    """
+    if hires_opt_in and model_tier(model) == HIGH_RES_TIER:
+        return HIGH_RES_TIER
+    return STANDARD_TIER

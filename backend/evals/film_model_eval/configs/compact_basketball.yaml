@@ -1,0 +1,47 @@
+# Chunk 4: compact JSON quality check (flag detect_compact_json), run AFTER
+# first_box_basketball.yaml on the same manifest. Kept in its own file so the
+# first box plan (cost_sim.first_box_plan) does not change.
+# Each compact arm is the matching first-box arm plus compact_json: true. The
+# harness then sends the worker's compact addendum after the unchanged prompt,
+# decodes every reply with compact_detect.decode_with_report (as the worker
+# does) and scores it with the worker's own JSON parse, so a compact reply only
+# counts when production would have kept it. compact_repairs on each call row
+# counts every repair the decoder had to make.
+# Pass rule (PASS_BARS.md bar 18): each compact arm passes every bar against
+# the verbose arm on the SAME model, and its repair count is 0 on at least
+# 99% of calls.
+# ESTIMATE, batch prices (cost_sim.detect_stage, 175 calls, default batch
+# cache hit rate; compact output = typical ratio 0.265 from chunk3_costs plus
+# the cached addendum): baseline-sonnet46 detect $5.53, det-sonnet46-compact
+# $3.91, det-sonnet55-low-bt $4.18, det-sonnet55-low-bt-compact $2.72.
+# Total $16.34. Run with --live --max-usd 20 (see RUNBOOK.md section (c4)).
+# Run all four arms together: each compact arm's compare_to names its verbose
+# twin, and the harness scores bars 1 to 7 against that twin.
+run_name: compact-basketball
+sport: basketball
+tolerance_sec: 2.0
+batch: true
+arms:
+  - name: baseline-sonnet46
+    baseline: true
+    stages:
+      detect: {model: claude-sonnet-4-6, thinking: none, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL}
+  - name: det-sonnet46-compact
+    compare_to: baseline-sonnet46
+    stages:
+      detect: {model: claude-sonnet-4-6, thinking: none, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL, compact_json: true}
+  - name: det-sonnet55-low-bt
+    stages:
+      detect: {model: claude-sonnet-5-5, effort: low, thinking: between_tools, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL}
+  - name: det-sonnet55-low-bt-compact
+    compare_to: det-sonnet55-low-bt
+    stages:
+      detect: {model: claude-sonnet-5-5, effort: low, thinking: between_tools, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL, compact_json: true}
