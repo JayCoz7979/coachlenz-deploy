@@ -12,6 +12,7 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const src = (rel) => readFileSync(path.join(here, '..', rel), 'utf8')
+const repoSrc = (rel) => readFileSync(path.join(here, '..', '..', rel), 'utf8')
 
 // ── Play Log display (bug: "play · null yd" after reload) ────────────────────
 test('opponent play from the server shows its play type, never null', () => {
@@ -167,38 +168,64 @@ test('primary sideline controls are at least 44px tall', () => {
 })
 
 test('no SMS copy and no "free forever" on the logger or landing page', () => {
-  const pages = [
+  const frontendFiles = [
     'app/live/[id]/page.tsx',
     'app/live/page.tsx',
     'app/live-tracker/page.tsx',
+    'app/live-tracker/layout.tsx',
     'components/live/Paywall.tsx',
     'app/sample/[sport]/SampleView.tsx',
+    'app/sample/[sport]/page.tsx',
     'app/settings/billing/page.tsx',
     'app/dashboard/page.tsx',
     'app/page.tsx',
+    'app/layout.tsx',
+    'app/examples/page.tsx',
+    'app/tools/film-time-saved/page.tsx',
   ]
-  for (const rel of pages) {
-    // Rendered copy only: drop comments (which document what NOT to say).
-    const text = src(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-    assert.doesNotMatch(text, /\bSMS\b|text message/i, rel)
+  const repoFiles = [
+    'llms.txt',
+    'backend/services/email_service.py',
+    'backend/services/monthly_recap.py',
+  ]
+  const aboutLoggerOrLiveChart =
+    /\b(live\s*game\s*logger|live\s*tracker|\blogger\b|chart(?:s|ing)?\s+(?:a\s+|the\s+)?(?:game\s+)?live|live[\s-]?chart(?:ing)?)\b/i
+  const allowedFree =
+    /\b(pdf|halftime sheet|stat kit|free trial|14-day|14 days free|2 months free|free throw)\b/i
+  // $0 must not match $0.70 credit math. "for free", "no cost", and "$0"
+  // next to logger / tracker / live-charting are banned.
+  const bannedFree =
+    /\bfor free\b|\bno cost\b|\$0(?![\d.])|\bfree forever\b|\balways free\b|\bfree live(?:\s+game)?\s+(?:logger|tracker)\b|\b(?:live\s*(?:game\s*)?(?:logger|tracker)|logger)\s+is\s+(?:always\s+)?free\b|\bstart free\b(?!\s*trial)/i
+
+  const stripComments = (raw, kind) => {
+    if (kind === 'py') return raw.replace(/^\s*#.*$/gm, '')
+    if (kind === 'txt') return raw
+    return raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  }
+
+  const entries = [
+    ...frontendFiles.map((rel) => ({ rel, text: stripComments(src(rel), 'ts'), sms: true })),
+    ...repoFiles.map((rel) => ({
+      rel,
+      text: stripComments(repoSrc(rel), rel.endsWith('.py') ? 'py' : 'txt'),
+      sms: false,
+    })),
+  ]
+
+  for (const { rel, text, sms } of entries) {
+    if (sms) {
+      assert.doesNotMatch(text, /\bSMS\b|text message/i, rel)
+    }
     assert.doesNotMatch(text, /free forever|no card, ever|\$0 forever/i, rel)
-    // A bare "Start free" or "the logger/tracker is free" on a page that also
-    // mentions the logger or tracker implies the $7 Live Tracker is free. The
-    // 14-day plan trial ("Start your free trial" / "Start Free Trial") and the
-    // free Halftime Sheet PDF stay.
-    const aboutLogger = /\b(live\s*game\s*logger|live\s*tracker|logger)\b/i.test(text)
-    if (aboutLogger) {
-      assert.doesNotMatch(text, /\bstart free\b(?!\s*trial)/i, rel)
-      const sentences = text.split(/(?<=[.!?])\s+|\n+/)
-      for (const sentence of sentences) {
-        if (!/\b(live\s*game\s*logger|live\s*tracker|logger)\b/i.test(sentence)) continue
-        if (/\b(pdf|halftime sheet|stat kit)\b/i.test(sentence)) continue
-        assert.doesNotMatch(
-          sentence,
-          /\bfree forever\b|\balways free\b|\bfree live(?:\s+game)?\s+(?:logger|tracker)\b|\b(?:live\s*(?:game\s*)?(?:logger|tracker)|logger)\s+is\s+(?:always\s+)?free\b/i,
-          `${rel}: ${sentence.trim().slice(0, 160)}`,
-        )
-      }
+    if (!aboutLoggerOrLiveChart.test(text)) continue
+    // A bare "Start free" on a page that also mentions the logger or tracker
+    // implies the $7 Live Tracker is free.
+    assert.doesNotMatch(text, /\bstart free\b(?!\s*trial)/i, rel)
+    const sentences = text.split(/(?<=[.!?])\s+|\n+/)
+    for (const sentence of sentences) {
+      if (!aboutLoggerOrLiveChart.test(sentence)) continue
+      if (allowedFree.test(sentence)) continue
+      assert.doesNotMatch(sentence, bannedFree, `${rel}: ${sentence.trim().slice(0, 160)}`)
     }
   }
 })
