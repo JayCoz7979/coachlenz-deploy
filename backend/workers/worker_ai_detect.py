@@ -7,6 +7,7 @@ import asyncio
 import base64
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -363,7 +364,7 @@ If zero plays: {"plays": []}"""
 # PASS 1: segment the plays and read ONLY the pre-snap picture deeply. We do not
 # ask about the result here — a focused prompt reads formation/alignment/tells far
 # better than one overloaded prompt trying to do everything at once.
-DETECTION_PROMPT_PRESNAP = """You are the best pre-snap film analyst alive — better than any college or NFL quality-control coach. The frames below are consecutive moments of game film in time order. Each frame also includes two zoomed crops of the score/overlay zones for reading the down-and-distance bug.
+DETECTION_PROMPT_PRESNAP = """You are the best pre-snap film analyst alive — better than any college or NFL quality-control coach. The frames below are consecutive moments of game film in time order. Each frame also includes two crops of the score/overlay zones for reading the down-and-distance bug.
 
 YOUR ONLY JOB IN THIS PASS: find every DISTINCT football play in this window and read the PRE-SNAP picture for each. Do NOT judge the result yet — another pass handles that.
 
@@ -632,7 +633,7 @@ digits matter more than any conclusion you draw from them. One entry per READABL
 {"frame": N, "home": <integer points on one side>, "away": <integer points on the other
 side>, "clock_running": true if the GAME clock is counting down, false if it is stopped,
 "conf": 0.0-1.0 how sure you are of BOTH numbers}.
-- Read the digits off the two zoomed score-bug crops. It does not matter which physical
+- Read the digits off the two score-bug crops. It does not matter which physical
   team is "home" vs "away" — just be consistent frame to frame (same side = same key).
 - Include an entry ONLY for frames where you can actually read BOTH scores. Omit frames
   you cannot read rather than guessing. If there is no score bug at all, return [].
@@ -648,11 +649,11 @@ Zero events: {"plays": [], "score_reads": []}"""
 
 # Dedicated scoreboard-only pass. The full detection prompt, busy emitting 200+ plays,
 # drops the score_reads array; asked on its own the model reads the bug at ~0.97. This
-# reads ONLY the score bug off a batch of frames (zoomed crops), tiny JSON out, and the
+# reads ONLY the score bug off a batch of frames (crops of the overlay strips), tiny JSON out, and the
 # deterministic reconciler turns the resulting score timeline into make/miss + FT labels.
 SCORE_TIMELINE_PROMPT_BB = """You read ONLY the scoreboard / score bug on basketball film frames. You make NO judgment about makes, misses, fouls, or plays — only what the score graphic shows.
 
-Each frame below is given as two zoomed crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
+Each frame below is given as two crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
 
 Return ONLY JSON:
 {"reads":[{"frame":N,"home":<integer on one side>,"away":<integer on the other side>,"clock":"<the game clock exactly as shown, e.g. 7:12 or 13.5, or null if not legible>","clock_running":true if the game clock is counting down else false,"conf":0.0-1.0 for how sure you are of BOTH numbers}, ...]}
@@ -672,7 +673,7 @@ Rules:
 # numbers; the deterministic reconciler turns the timeline into locked scoring plays.
 SCORE_TIMELINE_PROMPT_FB = """You read ONLY the scoreboard / score bug on football film frames. You make NO judgment about plays, scores, or results — only the numbers the score graphic shows.
 
-Each frame below is given as two zoomed crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
+Each frame below is given as two crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
 
 Return ONLY JSON:
 {"reads":[{"frame":N,"home":<integer on one side>,"away":<integer on the other side>,"clock":"<the game clock exactly as shown, e.g. 7:12, or null if not legible>","clock_running":true if the game clock is counting down else false,"conf":0.0-1.0 for how sure you are of BOTH numbers}, ...]}
@@ -707,6 +708,7 @@ def select_analysis_batches(
     skip_deadtime: bool = False,
     motion_min: float = 2.0,
     score_fn=None,
+    fill_cap: bool = False,
 ) -> tuple:
     """Choose which windows to send to the model.
 
@@ -717,7 +719,16 @@ def select_analysis_batches(
     every window, and it does nothing when there is only one window.
     ``full_coverage`` bypasses the cap and turns the dead-time skip off, so a
     coach who asked for every window is not silently missing the static ones.
+
+    ``fill_cap`` is the opt-in that spends the original cap on live windows.
+    It is off by default. Off, and only when the film was over the cap and
+    something was skipped, the cap shrinks to
+    ``min(cap, ceil(cap * after_skip / len(batches)))``. That is the call
+    count prod's old skip-after-cap would have kept if the static windows
+    were spread through the film. On, the original cap stays and is filled
+    with live windows.
     """
+    original_n = len(batches)
     chosen = list(batches)
     skipped = 0
     # Full coverage means every window, including static ones. The skip stays off.
@@ -740,17 +751,24 @@ def select_analysis_batches(
         else:
             skipped = 0
     after_skip = len(chosen)
+    nominal_cap = cap
+    effective_cap = cap
+    if (not full_coverage and not fill_cap and cap and skipped
+            and original_n > cap):
+        effective_cap = min(cap, math.ceil(cap * after_skip / original_n))
     capped = False
-    if not full_coverage and cap and len(chosen) > cap:
-        step = len(chosen) / cap
-        chosen = [chosen[int(i * step)] for i in range(cap)]
+    if not full_coverage and effective_cap and len(chosen) > effective_cap:
+        step = len(chosen) / effective_cap
+        chosen = [chosen[int(i * step)] for i in range(effective_cap)]
         capped = True
     return chosen, {
         "skipped_static": skipped,
         "after_skip": after_skip,
         "analyzed": len(chosen),
         "capped": capped,
-        "cap": cap,
+        "cap": effective_cap,
+        "nominal_cap": nominal_cap,
+        "fill_cap": bool(fill_cap),
     }
 
 
@@ -817,7 +835,7 @@ class AiDetectWorker(BaseWorker):
         self._usage = {}  # per-run token accounting for the cost report
         self._t0 = time.monotonic()  # wall-clock start, for the timeliness metric
         # Whether this film has a visible scoreboard/score bug. Set by a one-shot probe
-        # below. When False (most raw Hudl film), the two zoomed score-bug crops per
+        # below. When False (most raw Hudl film), the two score-bug crops per
         # frame are pure waste, so we stop sending them — a large token saving with no
         # quality cost (there is no bug to read). Default True = keep them (safe).
         self._has_scoreboard = True
@@ -1017,17 +1035,22 @@ class AiDetectWorker(BaseWorker):
                             **getattr(self, "_extract_diag", {})},
                 )
 
-                # Flags that change this run. An explicit DETECT_DEADTIME_SKIP env var
-                # beats the admin toggle. Haiku scoreboard reads stay off unless
-                # scoreboard_haiku is on. The batch path stays off unless its flag is on.
+                # Flags that change this run. The admin row wins over the env default.
+                # Haiku scoreboard reads stay off unless scoreboard_haiku is on.
+                # Filling the cap with live windows stays off unless
+                # detect_deadtime_fill_cap is on. The batch path stays off unless
+                # its flag is on.
                 self._use_batch_api = False
                 self._scoreboard_haiku = False
                 deadtime_on = bool(settings.DETECT_DEADTIME_SKIP)
+                fill_cap = bool(settings.DETECT_DEADTIME_FILL_CAP)
                 try:
                     from backend.services import feature_flags
                     async with AsyncSessionLocal() as db:
-                        deadtime_on = await feature_flags.is_enabled_env_wins(
+                        deadtime_on = await feature_flags.is_enabled(
                             db, "detect_deadtime_skip")
+                        fill_cap = await feature_flags.is_enabled(
+                            db, "detect_deadtime_fill_cap")
                         self._scoreboard_haiku = await feature_flags.is_enabled(
                             db, "scoreboard_haiku")
                         if not getattr(self, "_multipass", False):
@@ -1036,6 +1059,7 @@ class AiDetectWorker(BaseWorker):
                 except Exception as e:
                     logger.warning(f"[ai_detect] analysis flags unreadable, using env defaults: {e}")
                     deadtime_on = bool(settings.DETECT_DEADTIME_SKIP)
+                    fill_cap = bool(settings.DETECT_DEADTIME_FILL_CAP)
                     self._scoreboard_haiku = bool(settings.DETECT_SCOREBOARD_HAIKU)
                     if not getattr(self, "_multipass", False):
                         self._use_batch_api = bool(settings.DETECT_USE_BATCH_API)
@@ -1055,9 +1079,9 @@ class AiDetectWorker(BaseWorker):
                     action=("Scoreboard found — reading down/distance/clock off the score bug"
                             if self._has_scoreboard else
                             "No scoreboard on this film — skipping the score-bug crops to cut cost"),
-                    reason=("This film has a visible score graphic, so the zoomed score-bug crops "
+                    reason=("This film has a visible score graphic, so the score-bug crops "
                             "are worth sending." if self._has_scoreboard else
-                            "Raw film with no score bug (common on Hudl). The zoomed crops would "
+                            "Raw film with no score bug (common on Hudl). The score-bug crops would "
                             "read a graphic that isn't there, so dropping them saves ~2/3 of the "
                             "image cost per frame with no loss — down/distance stay null as expected."),
                     detail={"has_scoreboard": self._has_scoreboard},
@@ -1082,6 +1106,7 @@ class AiDetectWorker(BaseWorker):
                     skip_deadtime=skip_dead,
                     motion_min=settings.DETECT_DEADTIME_MOTION_MIN,
                     score_fn=self._batch_motion_score if skip_dead else None,
+                    fill_cap=fill_cap,
                 )
                 if full_coverage and deadtime_on and _is_bb_sport and not getattr(self, "_multipass", False):
                     await log_agent_action(
@@ -1093,18 +1118,40 @@ class AiDetectWorker(BaseWorker):
                         detail={"full_coverage": True, "deadtime_enabled": True, "skipped": 0},
                     )
                 elif selection["skipped_static"]:
+                    shrunk = (selection["cap"] is not None
+                              and selection["nominal_cap"]
+                              and selection["cap"] < selection["nominal_cap"])
+                    if shrunk:
+                        skip_reason = (
+                            "Those windows were static (timeout, huddle, or dead ball) and were "
+                            f"removed before the cap. The cap then dropped from {selection['nominal_cap']} "
+                            f"to {selection['cap']} so this run does not spend more calls than the old "
+                            "post-cap skip. detect_deadtime_fill_cap fills the original cap with live windows."
+                        )
+                    elif selection["fill_cap"]:
+                        skip_reason = (
+                            "Those windows were static (timeout, huddle, or dead ball) and were "
+                            "removed before the cap. detect_deadtime_fill_cap is on, so the original "
+                            "cap is filled with live windows."
+                        )
+                    else:
+                        skip_reason = (
+                            "Those windows were static (timeout, huddle, or dead ball). "
+                            "They were removed before the coverage cap. Full coverage does not do this."
+                        )
                     await log_agent_action(
                         game_id=game_id, organization_id=str(org_id), job_id=job_id,
                         phase="deadtime_skip", level="info",
                         action=(f"Dead-time skip: dropped {selection['skipped_static']} static "
                                 f"window(s) before the coverage cap; {selection['analyzed']} left"),
-                        reason="Those windows were static (timeout, huddle, or dead ball). "
-                               "They were removed before the coverage cap, so the cap applies "
-                               "only to the windows that are left. Full coverage does not do this.",
+                        reason=skip_reason,
                         detail={"skipped": selection["skipped_static"],
                                 "after_skip": selection["after_skip"],
                                 "analyzed": selection["analyzed"],
                                 "capped": selection["capped"],
+                                "cap": selection["cap"],
+                                "nominal_cap": selection["nominal_cap"],
+                                "fill_cap": selection["fill_cap"],
                                 "full_coverage": False,
                                 "motion_min": settings.DETECT_DEADTIME_MOTION_MIN},
                     )

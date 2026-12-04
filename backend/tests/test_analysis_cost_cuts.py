@@ -7,6 +7,7 @@ and the Batch API flag defaulting off.
 import asyncio
 import base64
 import io
+import pathlib
 from types import SimpleNamespace
 
 from backend.config import settings
@@ -46,6 +47,8 @@ def test_scoreboard_defaults_to_sonnet_until_the_haiku_flag_is_on():
     assert "_scoreboard_call" in probe
     assert "_scoreboard_call" in timeline
     assert "zoomed crops" not in probe
+    worker_src = pathlib.Path(w.__file__).read_text()
+    assert "zoomed crop" not in worker_src.lower()
 
 
 def test_batch_api_flag_defaults_off_and_discounts_only_batch_tokens():

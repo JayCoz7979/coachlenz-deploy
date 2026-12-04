@@ -1,13 +1,16 @@
 """Two overlapping refunds for one job must credit the wallet once."""
 import asyncio
 import inspect
+import pathlib
 import uuid
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from backend.models.credits import CreditLedger, OrgCredits
+from backend.models.organization import Organization
 from backend.services import credits as C
 
 
@@ -16,40 +19,40 @@ def test_refund_locks_the_wallet_before_the_existing_refund_check():
     assert src.index("_ensure(") < src.index('kind == "refund"')
 
 
-def _sqlite_uuid_columns():
-    """Match the integration harness: Postgres UUID columns become CHAR before
-    the mapper is configured. Doing it the other way around makes a later
-    refresh of Organization fail in the same pytest process."""
-    import uuid as uuidlib
+def test_sqlite_uuid_patch_is_in_place_before_models_bind():
+    """conftest replaces Postgres UUID before models import.
 
-    from sqlalchemy.types import CHAR, TypeDecorator
+    A dashed string round-trip is what the SQLite harness refresh looks up.
+    This does not depend on which test file ran first.
+    """
+    dialect = sqlite.dialect()
+    value = uuid.uuid4()
+    bound = Organization.id.type.process_bind_param(value, dialect)
+    assert bound == str(value)
+    assert Organization.id.type.process_result_value(bound, dialect) == value
 
-    from backend.models.base import Base
 
-    class GUID(TypeDecorator):
-        impl = CHAR
-        cache_ok = True
-
-        def load_dialect_impl(self, dialect):
-            return dialect.type_descriptor(CHAR(32))
-
-        def process_bind_param(self, value, dialect):
-            if value is None:
-                return None
-            return value.hex if isinstance(value, uuidlib.UUID) else uuidlib.UUID(str(value)).hex
-
-        def process_result_value(self, value, dialect):
-            return None if value is None else uuidlib.UUID(str(value))
-
-    for table in Base.metadata.tables.values():
-        for col in table.columns:
-            if col.type.__class__.__name__ == "UUID":
-                col.type = GUID()
+def test_refund_migration_raises_before_building_the_index():
+    root = pathlib.Path(__file__).parents[1] / "migrations"
+    files = sorted(root.glob("*credit_refund_ref_unique.sql"))
+    assert [p.name for p in files] == ["070_credit_refund_ref_unique.sql"]
+    assert not (root / "066_credit_refund_ref_unique.sql").exists()
+    sql = files[0].read_text()
+    # The pre-deploy read-only check, and the same predicate inside the migration.
+    assert (
+        "SELECT ref FROM credit_ledger WHERE kind = 'refund' AND ref IS NOT NULL "
+        "GROUP BY ref HAVING count(*) > 1"
+    ) in sql.replace("''", "'")
+    assert "SELECT ref INTO dup_ref" in sql
+    assert "WHERE kind = 'refund' AND ref IS NOT NULL" in sql
+    assert "HAVING count(*) > 1" in sql
+    assert "RAISE EXCEPTION" in sql
+    assert sql.index("HAVING count(*) > 1") < sql.index("RAISE EXCEPTION")
+    assert sql.index("RAISE EXCEPTION") < sql.index("CREATE UNIQUE INDEX")
 
 
 @pytest.mark.integration
 def test_concurrent_refunds_credit_the_job_once(tmp_path):
-    _sqlite_uuid_columns()
     url = f"sqlite+aiosqlite:///{tmp_path / 'wallet.db'}"
     engine = create_async_engine(url, connect_args={"timeout": 30})
     factory = async_sessionmaker(engine, expire_on_commit=False)

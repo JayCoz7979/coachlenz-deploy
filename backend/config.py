@@ -78,8 +78,14 @@ class Settings(BaseSettings):
     # skips a window, and the skip never drops every window.
     DETECT_DEADTIME_SKIP: bool = True
     DETECT_DEADTIME_MOTION_MIN: float = 2.0   # mean abs 64x64 grayscale frame-diff below this = static
-    # Admin toggle detect_deadtime_skip. An explicit DETECT_DEADTIME_SKIP env var
-    # beats that toggle. Full coverage always leaves the skip off, whatever this says.
+    # Admin toggle detect_deadtime_skip wins over DETECT_DEADTIME_SKIP. With no
+    # admin row, the value above is used. Full coverage always leaves the skip off.
+    #
+    # detect_deadtime_fill_cap. Off (default) shrinks the cap after the skip so a
+    # long game stays cost-neutral with prod's old post-cap skip. On fills the
+    # original cap with live windows (more calls). The admin row wins over
+    # DETECT_DEADTIME_FILL_CAP.
+    DETECT_DEADTIME_FILL_CAP: bool = False
 
     # Scoreboard probe + timeline. Sonnet, same as the coaching read, unless the
     # scoreboard_haiku admin flag is on. Do not turn that flag on until Haiku and

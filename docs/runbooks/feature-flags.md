@@ -22,13 +22,36 @@ across all workers within **~20 seconds**. That's it.
 | `rerun_confirmation` | Require confirmation + notify all team coaches before a 2nd billable analysis on already-analyzed film | `RERUN_CONFIRMATION_ENABLED` | **On** |
 | `recruiting_consent` | Require a per-player directory-disclosure attestation before minting a public recruiting link | `RECRUITING_CONSENT_ENABLED` | **Off** |
 | `detect_batch_api` | Queue fast-path film analysis and scoreboard reads on the Message Batches API (about half the token price). Deep stays synchronous. | `DETECT_USE_BATCH_API` | **Off** |
-| `detect_deadtime_skip` | Basketball fast: drop static windows before the coverage cap. Full coverage keeps them. An explicit `DETECT_DEADTIME_SKIP` env var wins over the toggle. | `DETECT_DEADTIME_SKIP` | **On** |
-| `scoreboard_haiku` | Read the score bug with Haiku instead of Sonnet. Off uses Sonnet. Requires a 3-film staging comparison before it is turned on. | `DETECT_SCOREBOARD_HAIKU` | **Off** |
+| `detect_deadtime_skip` | Basketball fast: drop static windows before the coverage cap. Full coverage keeps them. The admin row wins over the env default. | `DETECT_DEADTIME_SKIP` | **On** |
+| `detect_deadtime_fill_cap` | Off shrinks the cap after the skip so a long game stays cost-neutral with prod's old post-cap skip. On fills the original cap with live windows (more calls). The admin row wins. | `DETECT_DEADTIME_FILL_CAP` | **Off** |
+| `scoreboard_haiku` | Read the score bug with Haiku instead of Sonnet. Off uses Sonnet. Do not turn it on until the 3-film eval below has passed. | `DETECT_SCOREBOARD_HAIKU` | **Off** |
 
 > `recruiting_consent` is intentionally **off** until the attorney finalizes the
 > attestation text in `services/legal.py` (`RECRUITING_DIRECTORY_VERSION`,
 > currently `-draft`). Bump that version when the text is final, then turn the flag
 > on.
+
+> `scoreboard_haiku` stays **off** until Haiku and Sonnet have been compared on
+> **3 or more staging films that have a score bug**, with **at least 98% digit
+> agreement and no change in scoring plays**. The probe and the timeline stay on
+> Sonnet until that eval passes. A parseable but wrong Haiku read does not fall
+> back.
+
+## Required before deploy (migration 070)
+
+Migration `070_credit_refund_ref_unique.sql` adds a partial unique index on
+refund refs. It raises if duplicates already exist, instead of dying on the
+index build. This read-only check is required before that migration runs.
+It must return zero rows:
+
+```sql
+SELECT ref FROM credit_ledger
+WHERE kind = 'refund' AND ref IS NOT NULL
+GROUP BY ref HAVING count(*) > 1;
+```
+
+If it returns any ref, resolve those rows, then deploy. Do not apply 070 while
+this query returns rows.
 
 ## Toggle a flag (two ways)
 
