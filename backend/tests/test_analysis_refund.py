@@ -78,7 +78,7 @@ def test_zero_frames_and_all_batches_failed_are_refunded():
     # and the except block above refunds the credit.
     assert w.refund_decision(extracted_frames=0, failed_batches=0, total_batches=0) == "zero_frames"
     assert w.refund_decision(extracted_frames=100, failed_batches=8, total_batches=8) == "all_batches_failed"
-    # A partial failure still delivered the windows that worked.
+    # Fewer than or equal to half the windows failed: keep the charge.
     assert w.refund_decision(extracted_frames=100, failed_batches=3, total_batches=8) is None
     assert w.refund_decision(extracted_frames=100, failed_batches=0, total_batches=8) is None
 
@@ -90,4 +90,24 @@ def test_zero_frames_and_all_batches_failed_are_refunded():
     for needle in ("No frames extracted; refunding the analysis credit",
                    "All {len(batches)} analysis batches failed; refunding the analysis credit"):
         idx = src.index(needle)
-        assert "raise RuntimeError" in src[max(0, idx - 80):idx + len(needle)]
+        assert "raise RuntimeError" in src[max(0, idx - 80):idx + len(needle) + 80]
+
+
+def test_f5_majority_failed_windows_are_refunded():
+    """Jason, 11:43 PM CT Dec 3: full refund when more than half the windows fail.
+
+    50% or fewer failed keeps the charge. All-failed and zero-frames still refund.
+    """
+    # More than half failed: refund.
+    assert w.refund_decision(extracted_frames=100, failed_batches=249, total_batches=250) == "majority_batches_failed"
+    assert w.refund_decision(extracted_frames=100, failed_batches=126, total_batches=250) == "majority_batches_failed"
+    # Exactly half, or fewer, or none: keep the charge.
+    assert w.refund_decision(extracted_frames=100, failed_batches=125, total_batches=250) is None
+    assert w.refund_decision(extracted_frames=100, failed_batches=0, total_batches=250) is None
+    # Unchanged: every window failed, and zero frames.
+    assert w.refund_decision(extracted_frames=100, failed_batches=250, total_batches=250) == "all_batches_failed"
+    assert w.refund_decision(extracted_frames=0, failed_batches=0, total_batches=0) == "zero_frames"
+
+    src = inspect.getsource(w.AiDetectWorker._detect_plays)
+    assert "refunding the analysis credit" in src
+    assert "{failed_batches} of {len(batches)} analysis batches failed" in src

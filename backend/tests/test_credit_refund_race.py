@@ -104,3 +104,85 @@ def test_concurrent_refunds_credit_the_job_once(tmp_path):
     assert refund_rows == 1
 
     asyncio.run(engine.dispose())
+
+
+async def _wallet_engine(tmp_path, *, with_spend=True, purchased=10, spend_amount=22, ref="job-once-1"):
+    """Minimal org_credits + credit_ledger SQLite helper used by the sequential tests."""
+    url = f"sqlite+aiosqlite:///{tmp_path / 'wallet-seq.db'}"
+    engine = create_async_engine(url, connect_args={"timeout": 30})
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    org_id = uuid.uuid4()
+    async with engine.begin() as conn:
+        await conn.execute(text(
+            "CREATE TABLE org_credits ("
+            "organization_id VARCHAR PRIMARY KEY, included INTEGER NOT NULL, "
+            "purchased INTEGER NOT NULL, updated_at DATETIME)"
+        ))
+        await conn.execute(text(
+            "CREATE TABLE credit_ledger ("
+            "id VARCHAR PRIMARY KEY, organization_id VARCHAR NOT NULL, "
+            "kind VARCHAR NOT NULL, amount INTEGER NOT NULL, "
+            "included_delta INTEGER NOT NULL, purchased_delta INTEGER NOT NULL, "
+            "ref VARCHAR, note VARCHAR, created_at DATETIME)"
+        ))
+        await conn.execute(text(
+            "CREATE UNIQUE INDEX ux_credit_ledger_refund_ref "
+            "ON credit_ledger (ref) WHERE kind = 'refund' AND ref IS NOT NULL"
+        ))
+    async with factory() as db:
+        db.add(OrgCredits(organization_id=org_id, included=0, purchased=purchased))
+        if with_spend:
+            db.add(CreditLedger(
+                organization_id=org_id, kind="spend", amount=-spend_amount,
+                included_delta=0, purchased_delta=-spend_amount, ref=ref, note="analysis"))
+        await db.commit()
+    return engine, factory, org_id, ref
+
+
+@pytest.mark.integration
+def test_refund_for_job_credits_once_on_repeated_calls(tmp_path):
+    """A second refund_for_job on the same ref must not credit the wallet again."""
+    async def _run():
+        engine, factory, org_id, ref = await _wallet_engine(tmp_path)
+        async with factory() as db:
+            await C.refund_for_job(db, ref)
+            await db.commit()
+        async with factory() as db:
+            await C.refund_for_job(db, ref)
+            await db.commit()
+        async with factory() as db:
+            row = await db.get(OrgCredits, org_id)
+            refunds = (await db.execute(
+                CreditLedger.__table__.select().where(CreditLedger.kind == "refund")
+            )).fetchall()
+            purchased = row.purchased
+        await engine.dispose()
+        return purchased, len(refunds)
+
+    purchased, refund_rows = asyncio.run(_run())
+    assert purchased == 32  # 10 on hand + the 22 that were spent, once
+    assert refund_rows == 1
+
+
+@pytest.mark.integration
+def test_refund_for_job_is_noop_without_a_spend_row(tmp_path):
+    """No spend row for the job means no refund ledger row and no wallet change."""
+    async def _run():
+        engine, factory, org_id, ref = await _wallet_engine(tmp_path, with_spend=False)
+        async with factory() as db:
+            await C.refund_for_job(db, ref)
+            await db.commit()
+        async with factory() as db:
+            row = await db.get(OrgCredits, org_id)
+            refunds = (await db.execute(
+                CreditLedger.__table__.select().where(CreditLedger.kind == "refund")
+            )).fetchall()
+            ledger = (await db.execute(CreditLedger.__table__.select())).fetchall()
+            purchased = row.purchased
+        await engine.dispose()
+        return purchased, len(refunds), len(ledger)
+
+    purchased, refund_rows, ledger_rows = asyncio.run(_run())
+    assert purchased == 10
+    assert refund_rows == 0
+    assert ledger_rows == 0

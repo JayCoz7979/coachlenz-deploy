@@ -687,16 +687,19 @@ Rules:
 
 
 def refund_decision(*, extracted_frames: int, failed_batches: int, total_batches: int) -> Optional[str]:
-    """Why this run delivered nothing and the coach must be refunded, or None.
+    """Why this run should fully refund the coach, or None.
 
-    Zero extracted frames and a run where every batch failed both leave the
-    coach with no analysis. A partial batch failure still delivered the windows
-    that succeeded, so those runs are not refunded.
+    Zero extracted frames and a run where every batch failed still refund, as
+    before. A run also refunds when MORE THAN HALF of the analysis windows
+    failed (Jason, 11:43 PM CT Dec 3, F5). Exactly half or fewer failed keeps
+    the charge, because those runs still delivered at least half the film.
     """
     if extracted_frames <= 0:
         return "zero_frames"
     if total_batches > 0 and failed_batches >= total_batches:
         return "all_batches_failed"
+    if total_batches > 0 and failed_batches * 2 > total_batches:
+        return "majority_batches_failed"
     return None
 
 
@@ -1222,12 +1225,18 @@ class AiDetectWorker(BaseWorker):
                 else:
                     await asyncio.gather(*[process_batch(i, b) for i, b in enumerate(batches)])
 
-                # Every window failed: the coach got nothing. Raise so the failure
-                # path refunds the credit instead of saving an empty "success".
-                if refund_decision(extracted_frames=len(frame_paths),
-                                   failed_batches=failed_batches, total_batches=len(batches)):
+                # More than half the windows failed (or every window failed):
+                # raise so the failure path refunds the credit instead of
+                # saving a thin "success". Half or fewer failed keeps the charge.
+                _refund_why = refund_decision(extracted_frames=len(frame_paths),
+                                   failed_batches=failed_batches, total_batches=len(batches))
+                if _refund_why:
+                    if _refund_why == "all_batches_failed":
+                        raise RuntimeError(
+                            f"All {len(batches)} analysis batches failed; refunding the analysis credit")
                     raise RuntimeError(
-                        f"All {len(batches)} analysis batches failed; refunding the analysis credit")
+                        f"{failed_batches} of {len(batches)} analysis batches failed; "
+                        f"refunding the analysis credit")
 
                 # ── Deduplicate by time (within 5s = same play) ───────────
                 deduped = self._deduplicate_plays(all_plays)
