@@ -1,0 +1,23 @@
+# Football example (detection and scoreboard only; the jersey pass is priced in
+# cost_sim.py but not yet run by this harness). Dry-run by default.
+run_name: football-example
+sport: football
+tolerance_sec: 2.0
+arms:
+  - name: baseline-sonnet46
+    baseline: true
+    stages:
+      detect: {model: claude-sonnet-4-6, thinking: none, max_tokens: 8192, frames_per_call: 5,
+               images: frame+crops, prefit: standard, cache_ttl: 5m, prompt: DETECTION_PROMPT}
+      timeline: {model: claude-sonnet-4-6, thinking: none, max_tokens: 600, frames_per_call: 6,
+                 images: crops, prefit: standard, cache_ttl: 5m, prompt: SCORE_TIMELINE_PROMPT_FB}
+  - name: det-sonnet55-low-bt
+    stages:
+      detect: {model: claude-sonnet-5-5, effort: low, thinking: between_tools, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard, cache_ttl: 5m,
+               prompt: DETECTION_PROMPT}
+  - name: tl-haiku55-std
+    stages:
+      timeline: {model: claude-haiku-5-5, effort: low, thinking: disabled, max_tokens: 600,
+                 frames_per_call: 6, images: crops, prefit: standard, cache_ttl: 5m,
+                 prompt: SCORE_TIMELINE_PROMPT_FB}
