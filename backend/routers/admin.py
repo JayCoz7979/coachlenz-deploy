@@ -15,6 +15,7 @@ from backend.models.agent_log import AgentLog
 from backend.models.game import Game
 from backend.services.auth import require_admin
 from backend.services import feature_flags, retention, funnel, credits, detection_quality
+from backend.services import crm_admin
 from datetime import datetime
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -492,3 +493,18 @@ async def monthly_recap(org_id: str, send: bool = False, days: int = 30,
 
     return {"org_id": org_id, "recap": built["recap"], "subject": built["subject"],
             "sent": sent, "recipient": built["owner_email"], "html": built["html"]}
+
+
+@router.get("/crm")
+async def crm_view(tag: Optional[str] = None, lead_magnet: Optional[str] = None,
+                   user: User = Depends(require_admin)):
+    """Read-only CoachLenz CRM for the platform admin (Jason). Same gate as every /admin
+    route: require_admin, so a coach, school, or logged-out caller gets 404/401 and never
+    sees a row. The CRM is read server to server; the browser never holds the CRM key."""
+    if not crm_admin.is_configured(settings.CRM_ADMIN_TOKEN, settings.CRM_ADMIN_URL):
+        return {"configured": False, "read_only": True, "reason": "not_configured"}
+    try:
+        snapshot = await crm_admin.fetch_snapshot(settings.CRM_ADMIN_URL, settings.CRM_ADMIN_TOKEN)
+    except crm_admin.CrmUnavailable as e:
+        return {"configured": True, "read_only": True, "unavailable": True, "reason": e.reason}
+    return crm_admin.build_view(snapshot, tag=tag, lead_magnet=lead_magnet)

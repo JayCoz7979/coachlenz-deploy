@@ -160,6 +160,11 @@ class Settings(BaseSettings):
     # can edit ANY org's plan/entitlements. Default empty = no email is admin until
     # set. e.g. ADMIN_EMAILS="aiwithjaycoz@gmail.com".
     ADMIN_EMAILS: str = ""
+    # CoachLenz CRM (Lovable Cloud) feed for the admin back office. Read-only, server to
+    # server. CRM_ADMIN_TOKEN is the same secret as the CRM's own admin key; it lives in
+    # this service's environment only and is never returned by any endpoint or logged.
+    CRM_ADMIN_URL: str = "https://coachlenz.com"
+    CRM_ADMIN_TOKEN: str = ""
     # Where replies to the founder welcome email land. Empty -> jay@<RESEND_DOMAIN>.
     # Set this env to a monitored inbox (e.g. a Gmail) so "just reply" actually reaches Jay.
     FOUNDER_REPLY_TO: str = ""
