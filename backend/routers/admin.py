@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, func, and_
 from pydantic import BaseModel
@@ -496,11 +496,13 @@ async def monthly_recap(org_id: str, send: bool = False, days: int = 30,
 
 
 @router.get("/crm")
-async def crm_view(tag: Optional[str] = None, lead_magnet: Optional[str] = None,
+async def crm_view(response: Response, tag: Optional[str] = None, lead_magnet: Optional[str] = None,
                    user: User = Depends(require_admin)):
     """Read-only CoachLenz CRM for the platform admin (Jason). Same gate as every /admin
     route: require_admin, so a coach, school, or logged-out caller gets 404/401 and never
     sees a row. The CRM is read server to server; the browser never holds the CRM key."""
+    # Contact emails and purchases: never cache anywhere.
+    response.headers["Cache-Control"] = "no-store"
     if not crm_admin.is_configured(settings.CRM_ADMIN_TOKEN, settings.CRM_ADMIN_URL):
         return {"configured": False, "read_only": True, "reason": "not_configured"}
     try:

@@ -90,6 +90,16 @@ def _contact(row: dict) -> dict:
     }
 
 
+BUYER_FIELDS = ("email", "first_name", "purchases", "total_cents", "products", "first_purchase_at", "attributed_code")
+REFERRAL_FIELDS = ("email", "first_name", "code", "referrals", "qualified_referrals", "points")
+INFLUENCER_FIELDS = ("display_name", "email", "primary_platform", "channel_url", "audience_size", "status", "signups", "buyers")
+
+
+def _pick(rows, fields) -> list:
+    """Only the columns the page shows, so a new CRM column never reaches the browser by accident."""
+    return [{f: r.get(f) for f in fields} for r in (rows or []) if isinstance(r, dict)]
+
+
 def _clean_filter(v: Optional[str]) -> Optional[str]:
     v = (v or "").strip().lower()
     return v[:_MAX_TAG_LEN] if v else None
@@ -137,7 +147,7 @@ def build_view(snapshot: dict, tag: Optional[str] = None, lead_magnet: Optional[
         "filters": {"tag": tag_f, "lead_magnet": magnet_f},
         "contacts": shown,
         "contacts_shown": len(shown),
-        "buyers": list(snapshot.get("buyers") or []),
-        "referrals": list(snapshot.get("referrers") or []),
-        "influencers": list(snapshot.get("influencers") or []),
+        "buyers": _pick(snapshot.get("buyers"), BUYER_FIELDS),
+        "referrals": _pick(snapshot.get("referrers"), REFERRAL_FIELDS),
+        "influencers": _pick(snapshot.get("influencers"), INFLUENCER_FIELDS),
     }

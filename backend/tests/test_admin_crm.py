@@ -38,9 +38,9 @@ SNAPSHOT = {
          "joined_date": "2026-12-04", "first_source": "direct", "status": "subscribed",
          "welcome_sent_at": None, "last_email_error": None, "is_buyer": True},
     ],
-    "buyers": [{"email": "new@example.com", "purchases": 1, "total_cents": 700}],
+    "buyers": [{"email": "new@example.com", "purchases": 1, "total_cents": 700, "contact_id": "c-1", "any_live": False}],
     "referrers": [],
-    "influencers": [],
+    "influencers": [{"display_name": "Coach K", "email": "k@example.com", "commission_value": 10, "revenue_cents": 0, "codes": ["K1"], "status": "applied"}],
     "rewardRules": [],
     "counts": {"contacts": 3, "subscribed": 3, "buyers": 1, "referrers": 0, "influencers": 0},
 }
@@ -112,6 +112,7 @@ def test_allowlisted_admin_email_is_allowed(client):
     r = client.get("/admin/crm")
     assert r.status_code == 200
     body = r.json()
+    assert r.headers.get("cache-control") == "no-store"
     assert body["read_only"] is True and body["configured"] is True
     assert body["counts"]["contacts_total"] == 3
     assert [c["email"] for c in body["contacts"]] == ["coach@example.com", "ad@example.com", "new@example.com"]
@@ -234,3 +235,30 @@ def test_fetch_unreachable_and_garbage():
     with pytest.raises(crm_admin.CrmUnavailable) as e:
         asyncio.run(crm_admin.fetch_snapshot("https://crm.example.com", KEY, client=_mock_client(lambda r: httpx.Response(200, content=b"<html>"))))
     assert e.value.reason == "bad_response"
+
+
+def test_list_tabs_only_carry_whitelisted_columns():
+    v = crm_admin.build_view(SNAPSHOT)
+    assert set(v["buyers"][0]) == set(crm_admin.BUYER_FIELDS)
+    assert "contact_id" not in v["buyers"][0] and "any_live" not in v["buyers"][0]
+    assert set(v["influencers"][0]) == set(crm_admin.INFLUENCER_FIELDS)
+    for hidden in ("commission_value", "revenue_cents", "codes"):
+        assert hidden not in v["influencers"][0]
+
+
+def test_me_reports_platform_admin_with_the_same_rule(monkeypatch):
+    from backend.routers import me as me_router
+    from backend.routers.me import get_me
+    monkeypatch.setattr(settings, "ADMIN_EMAILS", "jason@example.com")
+    for helper in ("is_trial_active", "get_trial_days_remaining", "plan_for"):
+        monkeypatch.setattr(me_router, helper, lambda org: None)
+    def me(user, org):
+        u = SimpleNamespace(name="x", phone=None, phone_verified=False, email_verified=True,
+                            marketing_opt_in=False, avatar_url=None, **vars(user))
+        o = SimpleNamespace(name="o", slug="o", subscription_tier="coach", is_trial=False,
+                            has_coach_tenure_access=False, trial_ends_at=None, **vars(org))
+        return asyncio.run(get_me(user=u, org=o))["is_platform_admin"]
+    assert me(_user(email="jason@example.com"), _org()) is True
+    assert me(_user(), _org(admin_level="super")) is True
+    assert me(_user(), _org(admin_level="school")) is False
+    assert me(_user(), _org(admin_level=None)) is False
