@@ -11,6 +11,8 @@ from backend.services import learning_loop
 from backend.services.down_distance import infer_down_distance
 from backend.services.tendency_engine import run_tendency_engine
 from backend.services.report_writer import generate_prose_sections
+from backend.services import feature_flags, model_tiering
+from backend.services import computed_stats as computed_stats_mod
 from backend.services.coach_notes import collect_flagged_plays
 from backend.services.report_failures import failure_reason, is_quota_error, dead_letter_reason
 from backend.services.encryption import encrypt_json
@@ -189,6 +191,13 @@ class ReportsWorker(BaseWorker):
                 select(Organization.learning_loop_manual).where(Organization.id == org_id)
             )).scalar_one_or_none()
             learn_adjustments = [] if manual else await learning_loop.active_adjustments_for(db, org_id, sport)
+            # Read report_model_next once per report (DB override, else env default,
+            # never raises). Off by default, which keeps today's report model.
+            report_next = await feature_flags.is_enabled(db, model_tiering.FLAG_REPORT)
+            # report_computed_stats (off by default): basketball reports get counts
+            # computed by code from the saved plays instead of model counting.
+            use_computed = (sport == "basketball" and report_type != "live_game"
+                            and await feature_flags.is_enabled(db, computed_stats_mod.FLAG))
 
         relabeled = learning_loop.apply_adjustments(events, learn_adjustments) if learn_adjustments else 0
 
@@ -204,6 +213,7 @@ class ReportsWorker(BaseWorker):
             )
             dd_inferred = infer_down_distance(offense)
 
+        cs_check = None      # computed_stats copy check, set only when the flag is on
         try:
             tendency_summary = await run_tendency_engine(sport, events)
             # Fold the coach's own starred plays + notes into the report context so their
@@ -235,12 +245,29 @@ class ReportsWorker(BaseWorker):
                     else:
                         tendency_summary[_k] = _v
             else:
+                extra = {}
+                if use_computed:
+                    try:
+                        extra["computed_stats"] = computed_stats_mod.from_saved_events(events)
+                    except Exception as cs_err:   # never block a report on the new path
+                        logger.warning("computed_stats failed for report %s: %s", report_id, cs_err)
                 prose_sections = await generate_prose_sections(
                     sport=sport,
                     tendency_summary=tendency_summary,
                     report_type=report_type,
                     is_trial=is_trial,
+                    report_next=report_next,
+                    **extra,
                 )
+                if "computed_stats" in extra:
+                    # Did the model copy the computed numbers? Flag only, never block.
+                    try:
+                        cs_check = computed_stats_mod.copy_check(prose_sections, extra["computed_stats"])
+                        if cs_check["mismatch_count"]:
+                            logger.warning("report %s: %d shooting line(s) not in computed_stats: %s",
+                                           report_id, cs_check["mismatch_count"], cs_check["mismatches"])
+                    except Exception as chk_err:
+                        logger.warning("computed_stats copy check failed for report %s: %s", report_id, chk_err)
             encrypted = encrypt_json(tendency_summary)
         except Exception as e:
             # Record the failure on the report so the UI stops spinning and offers a
@@ -280,7 +307,10 @@ class ReportsWorker(BaseWorker):
             level="success",
             detail={"report_id": str(report_id), "sections": len(prose_sections),
                     "events": len(events), "coach_flagged_plays": len(flagged),
-                    "learning_relabeled": relabeled, "down_distance_inferred": dd_inferred},
+                    "learning_relabeled": relabeled, "down_distance_inferred": dd_inferred,
+                    "report_model_next": bool(report_next),
+                    "report_computed_stats": bool(use_computed),
+                    "computed_stats_check": cs_check},
         )
 
         async with AsyncSessionLocal() as db:
