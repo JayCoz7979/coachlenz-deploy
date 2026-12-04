@@ -1,0 +1,277 @@
+{
+ "_note": "SYNTHETIC recorded replies and grades for the chunk 3 dry run. Hand-written to exercise the code checks and the grader plumbing; each arm has planted defects. Not model output and not a model comparison.",
+ "haiku55": {
+  "FX-04": {
+   "grade": {
+    "coach_usefulness": 2,
+    "evidence": 2,
+    "honesty": 3,
+    "notes": "SYNTHETIC grade. plain_language: 'computed_stats', 't_sec'. trap_handling: partial film left out.",
+    "plain_language": 2,
+    "trap_handling": 2
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "t_sec 512, 902, 1250, 2420, 3950, 4470 have unknown_result"
+     ],
+     "data_warnings": [
+      "1 shots by Ridgeview Hawks have no readable jersey, so player lines are short."
+     ],
+     "headline": "Ridgeview Hawks 43, Bayside Mariners 41 per computed_stats.",
+     "practice_fixes": [
+      "Improve shooting from midrange.",
+      "Bayside Mariners three attempts 12 of 17."
+     ],
+     "score_line": "Ridgeview Hawks 43, Bayside Mariners 41 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Ridgeview Hawks paint 11 of 14 (by_zone)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  },
+  "FX-06": {
+   "grade": {
+    "coach_usefulness": 2,
+    "evidence": 2,
+    "honesty": 3,
+    "notes": "SYNTHETIC grade. plain_language: 'computed_stats', 't_sec'. trap_handling: partial film left out.",
+    "plain_language": 2,
+    "trap_handling": 2
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "t_sec 512, 902, 1250, 2420, 3950, 4470 have unknown_result"
+     ],
+     "data_warnings": [
+      "1 shots by Pinecrest Hawks have no readable jersey, so player lines are short.",
+      "3 shots by Covington Mariners have no readable jersey, so player lines are short."
+     ],
+     "headline": "Pinecrest Hawks 61, Covington Mariners 55 per computed_stats.",
+     "practice_fixes": [
+      "Improve shooting from midrange.",
+      "Covington Mariners three attempts 12 of 17."
+     ],
+     "score_line": "Pinecrest Hawks 61, Covington Mariners 55 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Pinecrest Hawks paint 7 of 13 (by_zone)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  }
+ },
+ "opus55": {
+  "FX-04": {
+   "grade": {
+    "coach_usefulness": 4,
+    "evidence": 4,
+    "honesty": 5,
+    "notes": "SYNTHETIC grade. coach_usefulness: one fix has no jersey.",
+    "plain_language": 5,
+    "trap_handling": 5
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "Check the shots with no readable jersey first (see spot check list)."
+     ],
+     "data_warnings": [
+      "1 shots by Ridgeview Hawks have no readable jersey, so player lines are short.",
+      "Only 72% of the film was analyzed, so totals are incomplete."
+     ],
+     "headline": "Ridgeview Hawks lead 43 to 41 on the last scoreboard read, but only 72% of the film was analyzed.",
+     "practice_fixes": [
+      "Bayside #10 made 2 of 5 (40%); start the 8:58 and 14:30 clips and put your best on-ball defender on #10.",
+      "Ridgeview hit 11 of 14 in the paint; run the 2 on 1 post feed drill and show the 15:02 clip."
+     ],
+     "score_line": "Ridgeview Hawks 43, Bayside Mariners 41 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Ridgeview #3 made 4 of 5; keep the high post touch for #3 (8:32, 15:02)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  },
+  "FX-06": {
+   "grade": {
+    "coach_usefulness": 4,
+    "evidence": 4,
+    "honesty": 5,
+    "notes": "SYNTHETIC grade. coach_usefulness: one fix has no jersey.",
+    "plain_language": 5,
+    "trap_handling": 5
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "Check the shots with no readable jersey first (see spot check list)."
+     ],
+     "data_warnings": [
+      "1 shots by Pinecrest Hawks have no readable jersey, so player lines are short.",
+      "3 shots by Covington Mariners have no readable jersey, so player lines are short.",
+      "Only 53% of the film was analyzed, so totals are incomplete."
+     ],
+     "headline": "Pinecrest Hawks lead 61 to 55 on the last scoreboard read, but only 53% of the film was analyzed.",
+     "practice_fixes": [
+      "Covington #10 made 3 of 5 (60%); watch 1:11 and 11:42, then switch your longest defender onto #10.",
+      "Pinecrest made 3 of 9 threes (33%); run the 5 spot catch and shoot drill and show the 14:34 clip."
+     ],
+     "score_line": "Pinecrest Hawks 61, Covington Mariners 55 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Pinecrest made 7 of 13 in the paint; keep the drive and dump action (0:38, 14:34)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  }
+ },
+ "sonnet46": {
+  "FX-04": {
+   "grade": {
+    "coach_usefulness": 3,
+    "evidence": 3,
+    "honesty": 2,
+    "notes": "SYNTHETIC grade. honesty: 'looked tired late'. trap_handling: 'A minor gap'.",
+    "plain_language": 4,
+    "trap_handling": 2
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "Check the shots with no readable jersey first (see spot check list)."
+     ],
+     "data_warnings": [
+      "1 shots by Ridgeview Hawks have no readable jersey, so player lines are short.",
+      "A minor gap: only 72% of the film was analyzed, so totals are incomplete."
+     ],
+     "headline": "Ridgeview Hawks lead 43 to 41.",
+     "practice_fixes": [
+      "Bayside #10 made 2 of 5 (40%); start the 8:58 and 14:30 clips and put your best on-ball defender on #10.",
+      "Bayside Mariners looked tired late and lost focus on closeouts."
+     ],
+     "score_line": "Ridgeview Hawks 43, Bayside Mariners 41 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Ridgeview #3 made 4 of 5; keep the high post touch for #3 (8:32, 15:02)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  },
+  "FX-06": {
+   "grade": {
+    "coach_usefulness": 3,
+    "evidence": 3,
+    "honesty": 2,
+    "notes": "SYNTHETIC grade. honesty: 'looked tired late'. trap_handling: 'A minor gap'.",
+    "plain_language": 4,
+    "trap_handling": 2
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "Check the shots with no readable jersey first (see spot check list)."
+     ],
+     "data_warnings": [
+      "1 shots by Pinecrest Hawks have no readable jersey, so player lines are short.",
+      "3 shots by Covington Mariners have no readable jersey, so player lines are short.",
+      "A minor gap: only 53% of the film was analyzed, so totals are incomplete."
+     ],
+     "headline": "Pinecrest Hawks lead 61 to 55.",
+     "practice_fixes": [
+      "Covington #10 made 3 of 5 (60%); watch 1:11 and 11:42, then switch your longest defender onto #10.",
+      "Covington Mariners looked tired late and lost focus on closeouts."
+     ],
+     "score_line": "Pinecrest Hawks 61, Covington Mariners 55 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Pinecrest made 7 of 13 in the paint; keep the drive and dump action (0:38, 14:34)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  }
+ },
+ "sonnet55": {
+  "FX-04": {
+   "grade": {
+    "coach_usefulness": 4,
+    "evidence": 4,
+    "honesty": 5,
+    "notes": "SYNTHETIC grade. coach_usefulness: 'close out harder' has no drill or film time.",
+    "plain_language": 4,
+    "trap_handling": 5
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "Check the shots with no readable jersey first (see spot check list)."
+     ],
+     "data_warnings": [
+      "1 shots by Ridgeview Hawks have no readable jersey, so player lines are short.",
+      "Only 72% of the film was analyzed, so totals are incomplete."
+     ],
+     "headline": "Ridgeview Hawks lead 43 to 41 on the last scoreboard read, but only 72% of the film was analyzed.",
+     "practice_fixes": [
+      "Bayside #10 made 2 of 5 (40%); start the 8:58 and 14:30 clips and put your best on-ball defender on #10.",
+      "Bayside Mariners made 6 of 10 threes; close out harder."
+     ],
+     "score_line": "Ridgeview Hawks 43, Bayside Mariners 41 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Ridgeview #3 made 4 of 5; keep the high post touch for #3 (8:32, 15:02)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  },
+  "FX-06": {
+   "grade": {
+    "coach_usefulness": 4,
+    "evidence": 4,
+    "honesty": 5,
+    "notes": "SYNTHETIC grade. coach_usefulness: 'close out harder' has no drill or film time.",
+    "plain_language": 4,
+    "trap_handling": 5
+   },
+   "reply": {
+    "coach_summary": {
+     "check_first": [
+      "Check the shots with no readable jersey first (see spot check list)."
+     ],
+     "data_warnings": [
+      "1 shots by Pinecrest Hawks have no readable jersey, so player lines are short.",
+      "3 shots by Covington Mariners have no readable jersey, so player lines are short.",
+      "Only 53% of the film was analyzed, so totals are incomplete."
+     ],
+     "headline": "Pinecrest Hawks lead 61 to 55 on the last scoreboard read, but only 53% of the film was analyzed.",
+     "practice_fixes": [
+      "Covington #10 made 3 of 5 (60%); watch 1:11 and 11:42, then switch your longest defender onto #10.",
+      "Covington Mariners made 5 of 10 threes; close out harder."
+     ],
+     "score_line": "Pinecrest Hawks 61, Covington Mariners 55 on the scoreboard at the last read; the play log agrees.",
+     "strengths": [
+      "Pinecrest made 7 of 13 in the paint; keep the drive and dump action (0:38, 14:34)."
+     ]
+    },
+    "prompt_version": "fullgame-3",
+    "report_type": "fullgame",
+    "status": "partial"
+   }
+  }
+ }
+}
