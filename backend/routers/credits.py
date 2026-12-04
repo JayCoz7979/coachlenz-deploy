@@ -1,6 +1,6 @@
 """
-Analysis-credit wallet + bundle purchase. Credits are separate from the subscription,
-purchased in bundles, and never expire while the account is active. This is where a
+Analysis-credit wallet + bundle purchase. Monthly plan credits reset each billing
+cycle (no rollover); credits bought in bundles roll over and never expire. This is where a
 coach checks the balance and buys more. Bundles use one-time Stripe Checkout with
 inline price_data, so they need no pre-created Stripe products.
 """
@@ -29,7 +29,8 @@ async def my_credits(user: User = Depends(get_current_user),
                      org: Organization = Depends(get_current_org),
                      db: AsyncSession = Depends(get_db)):
     """Wallet balance, the purchasable bundles, the per-analysis credit costs, and
-    recent history. Credits never expire while the account is active."""
+    recent history. Monthly plan credits reset each cycle (no rollover); purchased
+    bundle credits roll over and never expire."""
     bal = await credit_svc.balance(db, org.id)
     rows = (await db.execute(
         select(CreditLedger).where(CreditLedger.organization_id == org.id)
@@ -48,7 +49,11 @@ async def my_credits(user: User = Depends(get_current_user),
     # funds each cycle, not just the raw balance.
     monthly_allotment = credit_svc.MONTHLY_INCLUDED.get(
         (org.subscription_tier or "").strip().lower(), 0)
+    # Athletic Dept fair-use notice (warn only, never blocks; None for other tiers).
+    from backend.services.fair_use import fair_use_notice
+    fair_use = await fair_use_notice(db, org)
     return {"plan": plan_for(org), **bal, "monthly_allotment": monthly_allotment,
+            "fair_use_warning": fair_use,
             "bundles": bundles, "analysis_costs": costs,
             "history": [{"kind": r.kind, "amount": r.amount, "note": r.note,
                          "created_at": r.created_at.isoformat()} for r in rows]}

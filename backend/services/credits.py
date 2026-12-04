@@ -1,14 +1,34 @@
 """
 Analysis credits (LOCKED pricing model).
 
-Credits are SEPARATE from the subscription and are 100% purchased in bundles. They
-never expire while the account is active and are forfeited on cancellation. The free
+Two credit buckets (rollover rules approved by Jason 2026-11-29):
+  included   the plan's monthly credits (Coach 30, AD 120 shared pool). RESET to the
+             plan amount each billing cycle: unused credits do NOT roll over, and they
+             are dropped on cancellation.
+  purchased  credits bought in bundles. They ROLL OVER: a cycle reset never touches
+             them, they do not expire, and they are kept if the org cancels.
+Standard analyses draw `included` first, then `purchased`. DEEP analysis (deep /
+deep+grade) NEVER draws plan credits: it is paid from `purchased` only and is refused
+with 402 "Deep analysis is paid with credit bundles." when purchased credits are short
+(approved terms; see split_spend(purchased_only=True) and charge_analysis()). The free
 Live Game Logger never uses credits.
 
 Subscriptions are cheap access, not credits:
-  Coach  $9.99/mo ($99/yr)   one head coach + assistants, own credit wallet.
-  AD     $29.99/mo ($299/yr) all sports, unlimited seats, shared school pool with
-                             AD-set per-sport / per-coach caps.
+  Coach  $29.99/mo ($299/yr)  one head coach + assistants, own credit wallet,
+                              30 included credits per month.
+  AD     $99.99/mo ($999/yr)  all sports, unlimited seats, 120 included credits per
+                              month in a shared school pool with AD-set per-sport /
+                              per-coach caps. Fair-use cap of 60 to 75 games per
+                              year: a WARNING ONLY, never a block (Jason,
+                              2026-11-30). At 60+ completed games in the trailing
+                              365 days the response carries a notice; see
+                              services/fair_use.py. Credits are the only hard limit.
+  Annual prices approved by Jason 2026-11-29. Annual subscribers get the same included
+  credits granted and reset EVERY MONTH (Coach 30, AD 120), not a yearly pool (Jason,
+  2026-11-29). The annual reset runs on the UTC CALENDAR MONTH (cron on the 1st,
+  00:05 UTC), NOT on the subscriber's billing anniversary. See allotment_cycle() and
+  annual_reset_due().
+  Deep analysis is paid with credit bundles.
 
 A deep film analysis spends a fixed number of credits by type (below), drawn from the
 org's wallet, and is refunded if the run fails.
@@ -28,8 +48,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # ── Subscription tiers (access only; credits are separate). Prices are reference for
 #    the UI; the actual charge is the Stripe price, which must be set to match. ──
 SUBSCRIPTION_TIERS = {
-    "coach": {"label": "Coach", "monthly_cents": 999, "annual_cents": 9900},
-    "athletic_dept": {"label": "Athletic Dept", "monthly_cents": 2999, "annual_cents": 29900},
+    "coach": {"label": "Coach", "monthly_cents": 2999, "annual_cents": 29900},
+    "athletic_dept": {"label": "Athletic Dept", "monthly_cents": 9999, "annual_cents": 99900},
 }
 
 # ── Credits per analysis (LOCKED). deep+grade basketball (60) is PROVISIONAL, pending
@@ -110,15 +130,18 @@ WELCOME_CREDITS = 0
 #    `split_spend` already draws `included` before `purchased`, so no spend/refund
 #    change is needed.
 #
-#    Numbers (Jay, 2026-09-23): Coach 9 covers exactly the cheapest billable run (a
-#    re-analysis or a minimum segment = SEGMENT_MIN_CREDITS), so the base fee delivers
-#    one small-but-real breakdown per cycle while staying margin-safe on $9.99. AD 29
-#    covers one full standard analysis per cycle (basketball 27 / football 29), which
-#    the $29.99 tier has the headroom for. A free FULL analysis on Coach was rejected:
-#    real full-game compute (~$8-13) would break the 50% floor at $9.99. The larger
-#    "visible monthly value" job is carried by the monthly recap (F3), which reuses
-#    analysis already run and costs nothing to produce.
-MONTHLY_INCLUDED = {"coach": 9, "athletic_dept": 29}
+#    Numbers (approved pricing change, 2026-11-29; supersedes the 2026-09-23 Coach 9 /
+#    AD 29 allotment): Coach $29.99/mo includes 30 credits, enough for one full
+#    standard analysis per cycle (flag 22 / basketball 27 / football 29). Athletic Dept
+#    $99.99/mo includes 120 credits in the shared school pool, subject to a fair-use
+#    cap of 60 to 75 games per year (warning only, never blocks; services/fair_use.py). Deep analysis is paid with credit bundles: a deep
+#    run (55-60) never draws included credits (purchased_only). Monthly credits reset
+#    each cycle (no rollover) and are spent before purchased credits on standard runs.
+#
+#    Keyed by TIER (org.subscription_tier), NOT by Stripe price ID. Decision (Jason,
+#    2026-11-30, HOLD released): there are no paying subscribers today, so every
+#    subscriber gets the new amounts for their tier. No migration or grandfathering.
+MONTHLY_INCLUDED = {"coach": 30, "athletic_dept": 120}
 
 
 def max_cogs_at_floor(credits: int) -> float:
@@ -144,16 +167,66 @@ def margin_verdict(avg_cost_usd: float, credits: int) -> str:
     return "fail"
 
 
-def split_spend(included: int, purchased: int, n: int) -> Optional[Tuple[int, int]]:
+DEEP_PURCHASED_ONLY_MSG = "Deep analysis is paid with credit bundles."
+
+
+def split_spend(included: int, purchased: int, n: int,
+                purchased_only: bool = False) -> Optional[Tuple[int, int]]:
     """Pure: draw `n` credits, included bucket first then purchased. Returns
-    (from_included, from_purchased) or None if the wallet cannot cover `n`. (Included
-    stays 0 under the purchased-only model, but the split keeps spend/refund general.)"""
+    (from_included, from_purchased) or None if the wallet cannot cover `n`.
+
+    ``purchased_only`` (True for DEEP runs): plan credits are never touched; the whole
+    draw must come from purchased bundle credits, else None."""
     if n <= 0:
         return (0, 0)
+    if purchased_only:
+        included = 0
     if included + purchased < n:
         return None
     from_inc = min(included, n)
     return (from_inc, n - from_inc)
+
+
+def reset_included(included: int, target: int) -> int:
+    """Pure: the `included` bucket after a billing-cycle reset. Leftover monthly
+    credits from the ending cycle are discarded (no rollover) and the bucket is SET to
+    the plan amount. Purchased credits are not an input: a reset never touches them."""
+    return max(0, int(target or 0))
+
+
+def refund_split(inc_back: int, pur_back: int, reset_since_spend: bool) -> Tuple[int, int]:
+    """Pure: how much of a failed run's spend goes back to each bucket.
+
+    Purchased credits always come back. Included credits come back only if the
+    `included` bucket has NOT been reset (new cycle) or forfeited (cancel) since the
+    spend. Otherwise those monthly credits belong to a cycle that already ended, and
+    returning them would roll them over on top of the fresh allotment."""
+    return (0 if reset_since_spend else max(0, inc_back), max(0, pur_back))
+
+
+def allotment_cycle(now) -> str:
+    """Pure: the monthly allotment cycle key ("YYYY-MM") for a datetime.
+
+    Callers pass a UTC datetime, so the annual monthly reset is keyed to the UTC
+    CALENDAR MONTH (the cron fires 00:05 UTC on the 1st), NOT the subscriber's billing
+    anniversary. An annual sub who checks out on the 20th gets that month's allotment
+    at checkout and the next reset on the 1st of the following UTC month."""
+    return now.strftime("%Y-%m")
+
+
+def annual_reset_due(billing_interval: Optional[str], last_reset_cycle: Optional[str],
+                     cycle: str) -> bool:
+    """Pure: does an org's `included` bucket need its monthly reset for `cycle`?
+
+    Annual subscribers (Jason, 2026-11-29) get the SAME monthly allotment as monthly
+    subscribers (Coach 30, AD 120 shared pool), granted and reset EVERY MONTH. There is
+    no yearly pool (never 12x up front). Their invoice fires only once a year, so the
+    monthly cron drives the reset, at most once per calendar month. Monthly
+    subscribers are never due here: their monthly invoice drives the reset, and the
+    cron would otherwise reset them twice a cycle."""
+    if (billing_interval or "monthly").strip().lower() != "annual":
+        return False
+    return last_reset_cycle != cycle
 
 
 async def _row(db: AsyncSession, org_id, *, lock: bool = False):
@@ -196,8 +269,8 @@ async def _ensure(db: AsyncSession, org_id):
 
 async def add_credits(db: AsyncSession, org_id, n: int, ref: Optional[str] = None,
                       note: str = "bundle") -> None:
-    """Add purchased credits (never expire while active). Idempotent per stripe session
-    via `ref`."""
+    """Add purchased bundle credits. They roll over: cycle resets never touch them and
+    they do not expire. Idempotent per stripe session via `ref`."""
     from backend.models.credits import CreditLedger
     if n <= 0:
         return
@@ -223,25 +296,29 @@ async def grant_welcome(db: AsyncSession, org_id) -> None:
 async def grant_monthly_allotment(db: AsyncSession, org_id, tier: Optional[str]) -> None:
     """Set the org's INCLUDED bucket to this tier's monthly allotment (F1).
 
-    RESET semantics (set, not add) so the allotment refreshes each cycle and never
-    stacks. Call on subscription activation AND each renewal (invoice.payment_succeeded);
-    because it is a SET, the first-invoice-after-checkout case is a harmless no-op.
-    PURCHASED credits are never touched here. No-op for a tier with no allotment."""
+    RESET semantics (set, not add): unused monthly credits from the ending cycle do
+    NOT roll over, and the allotment never stacks. Call on subscription activation AND
+    each renewal (invoice.payment_succeeded); because it is a SET, the
+    first-invoice-after-checkout case is a harmless no-op. PURCHASED (bundle) credits
+    are never touched here, so they roll over. No-op for a tier with no allotment."""
     target = MONTHLY_INCLUDED.get((tier or "").strip().lower(), 0)
     row = await _ensure(db, org_id)
-    if row.included == target:
+    new_inc = reset_included(row.included, target)
+    if row.included == new_inc:
         return
-    delta = target - row.included
-    row.included = target
+    delta = new_inc - row.included
+    row.included = new_inc
     db.add(_ledger(org_id, "allotment", delta, delta, 0, note=f"monthly included ({tier})"))
 
 
-async def spend(db: AsyncSession, org_id, n: int, ref: str) -> bool:
-    """Atomically draw `n` credits under a row lock. False if the wallet is short."""
+async def spend(db: AsyncSession, org_id, n: int, ref: str,
+                purchased_only: bool = False) -> bool:
+    """Atomically draw `n` credits under a row lock. False if the wallet is short.
+    ``purchased_only`` (deep runs) draws only purchased bundle credits."""
     row = await _row(db, org_id, lock=True)
     if row is None:
         return False
-    plan = split_spend(row.included, row.purchased, n)
+    plan = split_spend(row.included, row.purchased, n, purchased_only=purchased_only)
     if plan is None:
         return False
     from_inc, from_pur = plan
@@ -249,6 +326,20 @@ async def spend(db: AsyncSession, org_id, n: int, ref: str) -> bool:
     row.purchased -= from_pur
     db.add(_ledger(org_id, "spend", -n, -from_inc, -from_pur, ref=ref, note="analysis"))
     return True
+
+
+async def charge_analysis(db: AsyncSession, org_id, cost: int, ref: str, deep: bool) -> None:
+    """Charge one analysis or raise 402. DEEP runs are purchased-only (never plan
+    credits) and are refused with "Deep analysis is paid with credit bundles." when
+    purchased credits are short. Standard runs draw included first, then purchased."""
+    from fastapi import HTTPException
+    if await spend(db, org_id, cost, ref=ref, purchased_only=bool(deep)):
+        return
+    if deep:
+        raise HTTPException(status_code=402, detail=DEEP_PURCHASED_ONLY_MSG)
+    bal = (await balance(db, org_id))["balance"]
+    raise HTTPException(status_code=402, detail=(
+        f"This analysis needs {cost} credits and you have {bal}. Buy a credit bundle to continue."))
 
 
 async def refund_for_job(db: AsyncSession, ref: str) -> None:
@@ -264,9 +355,18 @@ async def refund_for_job(db: AsyncSession, ref: str) -> None:
         CreditLedger.kind == "refund", CreditLedger.ref == ref).limit(1))
     if already.scalar_one_or_none():
         return
+    # Was the included bucket reset (new cycle) or forfeited (cancel) after this spend?
+    # If so, the included part of the spend belonged to a finished cycle and is not
+    # returned (no rollover). The purchased part always comes back.
+    reset_since = False
+    if spent.included_delta:
+        later = await db.execute(select(CreditLedger.id).where(
+            CreditLedger.organization_id == spent.organization_id,
+            CreditLedger.kind.in_(("allotment", "forfeit")),
+            CreditLedger.created_at > spent.created_at).limit(1))
+        reset_since = later.scalar_one_or_none() is not None
     row = await _ensure(db, org_id=spent.organization_id)
-    inc_back = -spent.included_delta
-    pur_back = -spent.purchased_delta
+    inc_back, pur_back = refund_split(-spent.included_delta, -spent.purchased_delta, reset_since)
     row.included += inc_back
     row.purchased += pur_back
     db.add(_ledger(spent.organization_id, "refund", inc_back + pur_back, inc_back, pur_back,

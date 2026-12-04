@@ -10,20 +10,20 @@ const TIERS = [
   {
     key: 'coach',
     name: 'Coach',
-    price: '$9.99',
-    annualPrice: '$99',
-    annual: '$99/yr (2 months free)',
+    price: '$29.99',
+    annualPrice: '$299',
+    annual: '$299/yr (2 months free), still 30 credits every month',
     desc: 'One head coach, add assistant coaches',
-    features: ['Head coach + assistant seats', 'Assistants: view-only or analysis access', 'Your own credit wallet', 'Free Live Game Logger', 'Buy analysis credits as you need them'],
+    features: ['30 analysis credits included every month (annual plans too, reset monthly)', 'Head coach + assistant seats', 'Assistants: view-only or analysis access', 'Your own credit wallet', 'Free Live Game Logger', 'Buy analysis credits as you need them', 'Deep analysis is paid with credit bundles.'],
   },
   {
     key: 'athletic_dept',
     name: 'Athletic Dept',
-    price: '$29.99',
-    annualPrice: '$299',
-    annual: '$299/yr (2 months free)',
+    price: '$99.99',
+    annualPrice: '$999',
+    annual: '$999/yr (2 months free), still 120 credits every month',
     desc: 'The whole school, all sports, one subscription',
-    features: ['All sports, unlimited coach seats', 'Shared school-wide credit pool', 'Per-sport and per-coach credit caps', 'AD dashboard controls', 'Free Live Game Logger'],
+    features: ['120 analysis credits included every month (shared school pool; annual plans too, reset monthly)', 'All sports, unlimited coach seats', 'Per-sport and per-coach credit caps', 'AD dashboard controls', 'Free Live Game Logger', 'Fair-use cap of 60 to 75 games per year.', 'Deep analysis is paid with credit bundles.'],
     featured: true,
   },
 ]
@@ -132,7 +132,7 @@ export default function BillingPage() {
                     <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text2)' }}>{interval === 'annual' ? '/yr' : '/mo'}</span>
                   </div>
                   <div style={{ fontSize: 10, color: 'var(--green3)', marginBottom: 3, fontFamily: 'var(--font-dm-mono,monospace)' }}>
-                    {interval === 'annual' ? `2 months free vs ${tier.price}/mo` : tier.annual}
+                    {interval === 'annual' ? `2 months free vs ${tier.price}/mo. Credits still granted and reset monthly, not a yearly pool` : tier.annual}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--border)' }}>{tier.desc}</div>
                   <ul style={{ listStyle: 'none', marginBottom: 16 }}>
@@ -166,8 +166,15 @@ export default function BillingPage() {
           </p>
 
           {/* Credit wallet + bundles */}
+          {/* Athletic Dept fair-use notice: warning only, never blocks analysis. */}
+          {credits?.fair_use_warning && (
+            <div role="status" style={{ background: 'var(--bg2)', border: '1px solid #C9A84C', borderRadius: 14, padding: '12px 18px', marginBottom: 12, fontSize: 12, color: 'var(--text)' }}>
+              {credits.fair_use_warning.message}{' '}
+              <a href="#credit-bundles" style={{ color: '#C9A84C', fontWeight: 700 }}>{credits.fair_use_warning.cta_label}</a>
+            </div>
+          )}
           {credits?.on_system && (
-            <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px', marginBottom: 12 }}>
+            <div id="credit-bundles" style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' as const, marginBottom: 4 }}>
                 <div style={{ fontFamily: 'var(--font-syne,sans-serif)', fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Analysis credits</div>
                 <div style={{ fontFamily: 'var(--font-syne,sans-serif)', fontSize: 26, fontWeight: 800, color: 'var(--green3)' }}>{credits.balance}<span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text2)' }}> in your wallet</span></div>
@@ -176,12 +183,12 @@ export default function BillingPage() {
                   coach sees what the base subscription funds each cycle. */}
               {(credits.monthly_allotment > 0 || credits.included > 0) && (
                 <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 8, display: 'flex', gap: 16, flexWrap: 'wrap' as const }}>
-                  <span><strong style={{ color: 'var(--green3)' }}>{credits.included ?? 0}</strong> included this month{credits.monthly_allotment > 0 ? ` (your plan refreshes to ${credits.monthly_allotment} each renewal)` : ''}</span>
-                  <span><strong style={{ color: 'var(--green3)' }}>{credits.purchased ?? 0}</strong> purchased (yours, kept even if you cancel)</span>
+                  <span><strong style={{ color: 'var(--green3)' }}>{credits.included ?? 0}</strong> included this cycle{credits.monthly_allotment > 0 ? ` (resets to ${credits.monthly_allotment} every month, on monthly and annual plans; unused credits don't roll over)` : ''}</span>
+                  <span><strong style={{ color: 'var(--green3)' }}>{credits.purchased ?? 0}</strong> purchased (roll over, never expire, kept even if you cancel)</span>
                 </div>
               )}
               <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 14 }}>
-                Purchased credits never expire while your subscription is active. Standard football is {credits.analysis_costs?.standard?.football ?? 29} credits, deep + grade is {credits.analysis_costs?.deep_grade?.football ?? 55}. Regenerating a report from an analysis you already ran is free; re-analyzing the film runs a new analysis at full price. The Live Game Logger is always free.
+                Monthly plan credits are used first on standard analyses and reset every month with no rollover, on monthly and annual plans alike (annual is not a yearly pool). Purchased credits roll over and never expire. Standard football is {credits.analysis_costs?.standard?.football ?? 29} credits, deep + grade is {credits.analysis_costs?.deep_grade?.football ?? 55}. Deep analysis is paid with credit bundles. Regenerating a report from an analysis you already ran is free; re-analyzing the film runs a new analysis at full price. The Live Game Logger is always free.
               </div>
               <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' as const }}>
                 {(credits.bundles || []).map((b: any) => (
@@ -200,7 +207,7 @@ export default function BillingPage() {
           )}
 
           <p style={{ fontSize: 11, color: 'var(--text3)', textAlign: 'center' }}>
-            Purchased credits are separate, never expire while your account is active, and stay yours if you cancel (only the monthly included allotment resets). The Live Game Logger is always free.
+            Monthly plan credits reset each billing cycle and don't roll over. Purchased credits roll over, never expire, and stay yours if you cancel. The Live Game Logger is always free.
             {!annualAvailable && (
               <>{' '}<a href={`mailto:${SALES_EMAIL}`} style={{ color: 'var(--green3)' }}>Contact us</a> for annual billing.</>
             )}

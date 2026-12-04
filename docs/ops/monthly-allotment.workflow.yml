@@ -1,0 +1,26 @@
+# Copy to .github/workflows/monthly-allotment.yml (the Claude GitHub App cannot write
+# workflow files). Scheduled workflows run only on the default branch.
+name: Monthly credit allotment (annual subs)
+
+# Resets the included monthly credits (Coach 30, AD 120) for ANNUAL subscribers via
+# POST /billing/allotment/run-monthly. Monthly subs are reset by their own invoice.
+# The reset is keyed to the UTC CALENDAR MONTH, not the billing anniversary. The
+# endpoint is idempotent per month, so a re-run or manual dispatch never double-resets.
+# RECAP_CRON_SECRET is the existing repo Actions secret (same auth as monthly-recap.yml).
+on:
+  schedule:
+    - cron: "5 0 1 * *"   # 00:05 UTC on the 1st of each month
+  workflow_dispatch: {}
+
+jobs:
+  reset-allotment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the monthly allotment reset
+        run: |
+          code=$(curl -s -o /tmp/allot_out -w "%{http_code}" -X POST \
+            "https://coachlenz-backend-production.up.railway.app/billing/allotment/run-monthly?key=${{ secrets.RECAP_CRON_SECRET }}")
+          echo "HTTP $code"
+          cat /tmp/allot_out; echo
+          # Fail on any non-200 so a broken reset is visible in Actions.
+          test "$code" = "200"

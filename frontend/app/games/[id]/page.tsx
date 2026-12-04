@@ -1554,6 +1554,7 @@ export default function GamePage() {
   const [reportPending, setReportPending] = useState(false)
   const [reportType, setReportType] = useState<'opponent' | 'self_scout'>('opponent')
   const [toast, setToast] = useState<string | null>(null)
+  const [fairUseWarning, setFairUseWarning] = useState<null | { message: string; cta_label: string; cta_url: string }>(null)
   const [detectStatus, setDetectStatus] = useState<null | {
     game_status: string
     job_status: string | null
@@ -1758,6 +1759,8 @@ export default function GamePage() {
         })
         return
       }
+      // Athletic Dept fair-use notice: warning only, the run is already queued.
+      setFairUseWarning(res?.data?.fair_use_warning ?? null)
       const r = await api.get(`/games/${id}/auto-detect/status`)
       setDetectStatus(r.data)
       startDetectPoll()
@@ -1889,6 +1892,22 @@ export default function GamePage() {
           boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
         }}>
           <CheckCircle size={14} /> {toast}
+        </div>
+      )}
+
+      {/* Athletic Dept fair-use notice (warning only; the analysis still runs) */}
+      {fairUseWarning && (
+        <div role="status" style={{
+          position: 'fixed', top: 16, left: '50%', transform: 'translateX(-50%)',
+          background: '#3a3220', color: '#f8f6f0', border: '1px solid #C9A84C',
+          padding: '10px 16px', borderRadius: 6, fontSize: 13, zIndex: 9998,
+          display: 'flex', alignItems: 'center', gap: 10, maxWidth: '92vw',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
+        }}>
+          <AlertCircle size={14} />
+          <span>{fairUseWarning.message}</span>
+          <Link href={fairUseWarning.cta_url} style={{ color: '#C9A84C', fontWeight: 700, whiteSpace: 'nowrap' }}>{fairUseWarning.cta_label}</Link>
+          <button onClick={() => setFairUseWarning(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', color: '#f8f6f0', cursor: 'pointer', padding: 0 }}><X size={14} /></button>
         </div>
       )}
 

@@ -2,6 +2,9 @@
 Analysis-credit model (pure): locked per-analysis credit costs, bundle catalog, the
 spend bucket math, and the 50% margin-floor helper.
 """
+import asyncio
+from types import SimpleNamespace
+
 from backend.services import credits as C
 
 
@@ -14,22 +17,77 @@ def test_split_spend_bucket_order_and_insufficient():
 
 def test_monthly_included_allotment_config_and_spend_order():
     # F1: the subscription funds a monthly `included` allotment (Jay, 2026-09-23).
-    assert C.MONTHLY_INCLUDED["coach"] == 9
-    assert C.MONTHLY_INCLUDED["athletic_dept"] == 29
-    # The allotment is spent BEFORE purchased credits, so it is used, not stranded.
-    assert C.split_spend(9, 100, 29) == (9, 20)       # 9 included first, then 20 purchased
-    assert C.split_spend(9, 100, 9) == (9, 0)         # a 9-credit draw comes entirely from included
+    # Updated 2026-11-29 (approved pricing change): Coach 30, Athletic Dept 120.
+    assert C.MONTHLY_INCLUDED["coach"] == 30
+    assert C.MONTHLY_INCLUDED["athletic_dept"] == 120
+    # On a STANDARD run the allotment is spent BEFORE purchased credits.
+    assert C.split_spend(30, 100, 29) == (29, 0)      # a 29-credit draw comes entirely from included
+
+
+# ── Deep analysis is paid with credit bundles (approved terms): a deep run NEVER
+#    draws plan (included) credits, and is refused with 402 when purchased is short. ──
+
+def test_deep_split_draws_purchased_only():
+    assert C.split_spend(30, 100, 55, purchased_only=True) == (0, 55)
+    assert C.split_spend(120, 60, 60, purchased_only=True) == (0, 60)
+    # Plenty of plan credits but too few purchased -> refused, plan credits never used.
+    assert C.split_spend(120, 54, 55, purchased_only=True) is None
+    assert C.split_spend(120, 0, 55, purchased_only=True) is None
+    # Standard runs are unchanged (included first).
+    assert C.split_spend(120, 0, 29) == (29, 0)
+
+
+def test_deep_run_spends_only_purchased_credits(monkeypatch):
+    row = _wallet(monkeypatch, included=120, purchased=100)
+    db = _FakeDB()
+    asyncio.run(C.charge_analysis(db, "org", C.credits_for("football", deep=True), ref="j1", deep=True))
+    assert (row.included, row.purchased) == (120, 45)        # 55 from bundles, plan untouched
+    led = db.added[-1]
+    assert led.included_delta == 0 and led.purchased_delta == -55
+    # A standard run still uses the plan credits first.
+    asyncio.run(C.charge_analysis(db, "org", 29, ref="j2", deep=False))
+    assert (row.included, row.purchased) == (91, 45)
+
+
+def test_deep_run_returns_402_when_purchased_short(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    for inc in (30, 120):                                    # Coach / AD plan credits
+        row = _wallet(monkeypatch, included=inc, purchased=54)
+        db = _FakeDB()
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(C.charge_analysis(db, "org", 55, ref="j", deep=True))
+        assert e.value.status_code == 402
+        assert e.value.detail == "Deep analysis is paid with credit bundles."
+        assert (row.included, row.purchased) == (inc, 54)    # nothing drawn
+        assert db.added == []
+    # Low-level spend agrees: purchased_only refuses even with a full plan pool.
+    row = _wallet(monkeypatch, included=120, purchased=0)
+    assert asyncio.run(C.spend(_FakeDB(), "org", 55, ref="j", purchased_only=True)) is False
+    assert row.included == 120
+
+
+def test_standard_run_short_keeps_generic_402(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    _wallet(monkeypatch, included=10, purchased=5)
+
+    async def _bal(db, org_id):
+        return {"balance": 15}
+
+    monkeypatch.setattr(C, "balance", _bal)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(C.charge_analysis(_FakeDB(), "org", 29, ref="j", deep=False))
+    assert e.value.status_code == 402 and "needs 29 credits" in e.value.detail
 
 
 def test_allotment_sizing_matches_intent():
-    # Coach 9 covers exactly the cheapest billable run (re-analysis / segment floor),
-    # a small-but-real breakdown, but NOT a full standard analysis (22-29): margin-safe
-    # on $9.99. The bigger monthly visible-value job is F3 (the recap), not a free
-    # full analysis.
-    assert C.MONTHLY_INCLUDED["coach"] == C.SEGMENT_MIN_CREDITS
-    assert C.MONTHLY_INCLUDED["coach"] < min(C.STANDARD_CREDITS.values())
-    # AD 29 covers at least one full standard analysis per cycle (basketball 27 / football 29).
-    assert C.MONTHLY_INCLUDED["athletic_dept"] >= min(C.STANDARD_CREDITS.values())
+    # Coach 30 covers one full standard analysis of any sport (flag 22 / basketball 27 /
+    # football 29) per cycle. Deep runs (55-60) are paid with credit bundles only.
+    assert C.MONTHLY_INCLUDED["coach"] >= max(C.STANDARD_CREDITS.values())
+    assert C.MONTHLY_INCLUDED["coach"] < min(C.DEEP_GRADE_CREDITS.values())
+    # AD 120 (shared school pool) covers several full standard analyses per cycle.
+    assert C.MONTHLY_INCLUDED["athletic_dept"] >= 4 * max(C.STANDARD_CREDITS.values())
 
 
 def test_segment_credits_are_prorated_and_margin_neutral():
@@ -97,8 +155,236 @@ def test_margin_verdict_bands():
 
 
 def test_subscription_tiers_are_access_only():
-    assert C.SUBSCRIPTION_TIERS["coach"]["monthly_cents"] == 999
-    assert C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"] == 2999
+    assert C.SUBSCRIPTION_TIERS["coach"]["monthly_cents"] == 2999
+    assert C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"] == 9999
+    # Annual prices approved 2026-11-29: Coach $299/yr, Athletic Dept $999/yr.
+    assert C.SUBSCRIPTION_TIERS["coach"]["annual_cents"] == 29900
+    assert C.SUBSCRIPTION_TIERS["athletic_dept"]["annual_cents"] == 99900
     # No monthly credit grant exists in the model.
     assert not hasattr(C, "PLAN_MONTHLY_CREDITS")
     assert not hasattr(C, "grant_monthly")
+
+
+# ── Rollover rules (Jason, 2026-11-29): monthly plan credits reset each cycle with no
+#    rollover; purchased bundle credits roll over and never expire at cycle reset. ──
+
+class _FakeDB:
+    def __init__(self):
+        self.added = []
+
+    def add(self, obj):
+        self.added.append(obj)
+
+
+def _wallet(monkeypatch, included, purchased):
+    row = SimpleNamespace(included=included, purchased=purchased)
+
+    async def _ensure(db, org_id):
+        return row
+
+    async def _row(db, org_id, lock=False):
+        return row
+
+    monkeypatch.setattr(C, "_ensure", _ensure)
+    monkeypatch.setattr(C, "_row", _row)
+    return row
+
+
+def test_reset_included_is_a_set_not_an_add():
+    assert C.reset_included(12, 30) == 30     # unused 12 do NOT roll over to 42
+    assert C.reset_included(0, 120) == 120
+    assert C.reset_included(120, 120) == 120  # never stacks
+    assert C.reset_included(7, 0) == 0        # no allotment for the tier
+
+
+def test_monthly_credits_reset_without_rollover(monkeypatch):
+    for tier, allot in C.MONTHLY_INCLUDED.items():
+        row = _wallet(monkeypatch, included=allot, purchased=0)
+        db = _FakeDB()
+        asyncio.run(C.spend(db, "org", 9, ref="job-1"))       # partly used this cycle
+        assert row.included == allot - 9
+        asyncio.run(C.grant_monthly_allotment(db, "org", tier))  # renewal
+        assert row.included == allot                         # back to plan, not allot + leftover
+        asyncio.run(C.grant_monthly_allotment(db, "org", tier))  # duplicate renewal event
+        assert row.included == allot                         # still no stacking
+
+
+def test_purchased_credits_roll_over_across_cycle_resets(monkeypatch):
+    row = _wallet(monkeypatch, included=30, purchased=0)
+    db = _FakeDB()
+    asyncio.run(C.add_credits(db, "org", 100))               # bundle, no ref -> no dup query
+    assert row.purchased == 100
+    for _ in range(3):                                       # three renewals in a row
+        asyncio.run(C.grant_monthly_allotment(db, "org", "coach"))
+        assert row.purchased == 100                          # never expire at reset
+        assert row.included == 30
+    # Spending uses monthly credits first, so the bundle balance is preserved longest.
+    asyncio.run(C.spend(db, "org", 55, ref="job-2"))
+    assert (row.included, row.purchased) == (0, 75)
+    asyncio.run(C.grant_monthly_allotment(db, "org", "coach"))
+    assert (row.included, row.purchased) == (30, 75)         # leftover purchased carries over
+
+
+def test_cancel_drops_monthly_but_keeps_purchased(monkeypatch):
+    row = _wallet(monkeypatch, included=120, purchased=40)
+    asyncio.run(C.forfeit(_FakeDB(), "org"))
+    assert (row.included, row.purchased) == (0, 40)
+
+
+def test_refund_after_reset_does_not_roll_over_monthly_credits():
+    # Same cycle: the whole spend comes back to its original buckets.
+    assert C.refund_split(30, 25, reset_since_spend=False) == (30, 25)
+    # The included bucket was reset/forfeited after the spend: those monthly credits
+    # belonged to a finished cycle, so only the purchased part is returned.
+    assert C.refund_split(30, 25, reset_since_spend=True) == (0, 25)
+    assert C.refund_split(0, 29, reset_since_spend=True) == (0, 29)
+
+
+# ── Annual subscribers (Jason, 2026-11-29): the same monthly allotment (Coach 30,
+#    AD 120 shared pool) is granted and reset EVERY MONTH, not given as a yearly pool. ──
+
+def test_annual_reset_due_once_per_month_and_never_for_monthly_subs():
+    assert C.annual_reset_due("annual", None, "2026-12") is True
+    assert C.annual_reset_due("annual", "2026-12", "2026-12") is False   # already this month
+    assert C.annual_reset_due("annual", "2026-11", "2026-12") is True    # new month
+    # Monthly subs are reset by their monthly invoice, never by the annual sweep.
+    assert C.annual_reset_due("monthly", None, "2026-12") is False
+    assert C.annual_reset_due(None, None, "2026-12") is False
+
+
+def test_annual_subscribers_get_monthly_allotment_not_a_yearly_pool(monkeypatch):
+    from datetime import datetime
+    for tier, allot in C.MONTHLY_INCLUDED.items():
+        row = _wallet(monkeypatch, included=0, purchased=50)
+        db = _FakeDB()
+        asyncio.run(C.grant_monthly_allotment(db, "org", tier))       # annual checkout
+        assert row.included == allot                                  # one month, not 12x
+        last = C.allotment_cycle(datetime(2026, 11, 29))
+        for i in range(12):                                           # the next 12 months
+            cycle = C.allotment_cycle(datetime(2026 + (11 + i) // 12, (11 + i) % 12 + 1, 1))
+            assert asyncio.run(C.spend(db, "org", 9, ref=f"job-{i}"))
+            assert row.included == allot - 9                          # partly used
+            assert C.annual_reset_due("annual", last, cycle)
+            asyncio.run(C.grant_monthly_allotment(db, "org", tier))
+            last = cycle
+            assert row.included == allot                              # reset, no rollover
+            assert not C.annual_reset_due("annual", last, cycle)      # no 2nd reset this month
+        assert last == "2027-11"
+        assert row.purchased == 50                                    # bundles untouched
+
+
+def test_annual_reset_helper_skips_when_month_already_reset(monkeypatch):
+    from backend.routers import billing as B
+
+    grants = []
+
+    async def _grant(db, org_id, tier):
+        grants.append(tier)
+
+    monkeypatch.setattr(C, "grant_monthly_allotment", _grant)
+
+    async def _ensure(db, org_id):
+        return SimpleNamespace(included=0, purchased=0)
+
+    monkeypatch.setattr(C, "_ensure", _ensure)
+
+    class _Res:
+        def __init__(self, hit):
+            self.hit = hit
+
+        def scalar_one_or_none(self):
+            return 1 if self.hit else None
+
+    class _DB(_FakeDB):
+        def __init__(self, hit):
+            super().__init__()
+            self.hit = hit
+
+        async def execute(self, *_a, **_k):
+            return _Res(self.hit)
+
+    # Not reset yet this month -> reset to the monthly allotment + record the marker.
+    db = _DB(hit=False)
+    assert asyncio.run(B._reset_annual_allotment(db, "org", "coach", "annual", "2026-12"))
+    assert grants == ["coach"] and len(db.added) == 1
+    # Already reset this month (checkout, cron, or yearly invoice) -> no second refill.
+    db = _DB(hit=True)
+    assert not asyncio.run(B._reset_annual_allotment(db, "org", "coach", "annual", "2026-12"))
+    assert grants == ["coach"] and db.added == []
+    # Checkout already granted -> only the month marker is written, no second grant.
+    db = _DB(hit=False)
+    assert asyncio.run(B._reset_annual_allotment(db, "org", "athletic_dept", "annual",
+                                                 "2026-12", already_granted=True))
+    assert grants == ["coach"] and len(db.added) == 1
+    # Monthly subscribers are never touched by the annual path.
+    db = _DB(hit=False)
+    assert not asyncio.run(B._reset_annual_allotment(db, "org", "coach", "monthly", "2026-12"))
+    assert grants == ["coach"]
+
+
+def test_annual_reset_locks_wallet_before_marker_check(monkeypatch):
+    # QA #5: the wallet row must be locked (SELECT ... FOR UPDATE via _ensure) BEFORE
+    # the same-month marker is read, so concurrent resets serialize and the second one
+    # sees the first one's marker instead of resetting the month again.
+    from backend.routers import billing as B
+
+    calls = []
+    state = {"marker": None}
+
+    async def _ensure(db, org_id):
+        calls.append("lock")
+        return SimpleNamespace(included=0, purchased=0)
+
+    async def _last(db, org_id, cycle):
+        calls.append("marker")
+        return state["marker"]
+
+    async def _grant(db, org_id, tier):
+        calls.append("grant")
+
+    monkeypatch.setattr(C, "_ensure", _ensure)
+    monkeypatch.setattr(C, "grant_monthly_allotment", _grant)
+    monkeypatch.setattr(B, "_last_reset_cycle", _last)
+
+    db = _FakeDB()
+    assert asyncio.run(B._reset_annual_allotment(db, "org", "coach", "annual", "2026-12"))
+    assert calls == ["lock", "marker", "grant"]
+    # The racing second reset: once it gets the lock it sees the committed marker.
+    state["marker"] = "2026-12"
+    calls.clear()
+    assert not asyncio.run(B._reset_annual_allotment(db, "org", "coach", "annual", "2026-12"))
+    assert calls == ["lock", "marker"]                      # locked, checked, no 2nd grant
+    # Monthly subs are filtered out before any lock is taken.
+    calls.clear()
+    assert not asyncio.run(B._reset_annual_allotment(db, "org", "coach", "monthly", "2026-12"))
+    assert calls == []
+
+
+def test_verify_stripe_prices_expects_all_four_prices():
+    # QA #4: the guard must check monthly AND annual prices for both self-serve tiers.
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "scripts" / "verify_stripe_prices.py"
+    spec = importlib.util.spec_from_file_location("verify_stripe_prices", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    got = {k: (v["usd"], v["interval"]) for k, v in mod.EXPECTED.items()}
+    assert got == {
+        "STRIPE_PRICE_COACH": (29.99, "month"),
+        "STRIPE_PRICE_ATHLETIC_DEPT": (99.99, "month"),
+        "STRIPE_PRICE_COACH_ANNUAL": (299, "year"),
+        "STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL": (999, "year"),
+    }
+    # And they agree with the cents in services/credits.py.
+    assert round(got["STRIPE_PRICE_COACH"][0] * 100) == C.SUBSCRIPTION_TIERS["coach"]["monthly_cents"]
+    assert round(got["STRIPE_PRICE_ATHLETIC_DEPT"][0] * 100) == C.SUBSCRIPTION_TIERS["athletic_dept"]["monthly_cents"]
+    assert got["STRIPE_PRICE_COACH_ANNUAL"][0] * 100 == C.SUBSCRIPTION_TIERS["coach"]["annual_cents"]
+    assert got["STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL"][0] * 100 == C.SUBSCRIPTION_TIERS["athletic_dept"]["annual_cents"]
+
+
+def test_included_credits_are_keyed_by_tier_not_price_id():
+    # HOLD released (Jason, 2026-11-30): no paying subscribers today, so credits stay
+    # keyed by tier name. No migration or grandfathering by Stripe price ID.
+    assert set(C.MONTHLY_INCLUDED) == {"coach", "athletic_dept"}
+    assert set(C.MONTHLY_INCLUDED) == set(C.SUBSCRIPTION_TIERS)
+    assert not any(k.startswith("price_") for k in C.MONTHLY_INCLUDED)
