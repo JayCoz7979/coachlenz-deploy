@@ -76,7 +76,7 @@ export default function AdminCrmPage() {
   useEffect(() => { fetchMe() }, [])
   useEffect(() => {
     if (!isLoading && !user) { router.push('/login'); return }
-    if (!isLoading && user && !user.organization.admin_level) router.push('/dashboard')
+    if (!isLoading && user && !user.is_platform_admin) router.push('/dashboard')
   }, [isLoading, user])
 
   function load() {
@@ -91,7 +91,7 @@ export default function AdminCrmPage() {
       .catch(() => setErr('Could not load the CRM.'))
       .finally(() => setBusy(false))
   }
-  useEffect(() => { if (user?.organization.admin_level) load() }, [user, tag, magnet])
+  useEffect(() => { if (user?.is_platform_admin) load() }, [user, tag, magnet])
 
   const c = view?.counts
   const contacts = view?.contacts || []

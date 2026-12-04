@@ -23,6 +23,8 @@ interface User {
   // any cached /me response that predates the field.
   email_verified?: boolean
   marketing_opt_in?: boolean
+  // Same rule as the /admin API gate (ADMIN_EMAILS or admin_level platform/super).
+  is_platform_admin?: boolean
   organization: OrgInfo
 }
 
