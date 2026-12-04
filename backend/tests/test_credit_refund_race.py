@@ -16,8 +16,40 @@ def test_refund_locks_the_wallet_before_the_existing_refund_check():
     assert src.index("_ensure(") < src.index('kind == "refund"')
 
 
+def _sqlite_uuid_columns():
+    """Match the integration harness: Postgres UUID columns become CHAR before
+    the mapper is configured. Doing it the other way around makes a later
+    refresh of Organization fail in the same pytest process."""
+    import uuid as uuidlib
+
+    from sqlalchemy.types import CHAR, TypeDecorator
+
+    from backend.models.base import Base
+
+    class GUID(TypeDecorator):
+        impl = CHAR
+        cache_ok = True
+
+        def load_dialect_impl(self, dialect):
+            return dialect.type_descriptor(CHAR(32))
+
+        def process_bind_param(self, value, dialect):
+            if value is None:
+                return None
+            return value.hex if isinstance(value, uuidlib.UUID) else uuidlib.UUID(str(value)).hex
+
+        def process_result_value(self, value, dialect):
+            return None if value is None else uuidlib.UUID(str(value))
+
+    for table in Base.metadata.tables.values():
+        for col in table.columns:
+            if col.type.__class__.__name__ == "UUID":
+                col.type = GUID()
+
+
 @pytest.mark.integration
 def test_concurrent_refunds_credit_the_job_once(tmp_path):
+    _sqlite_uuid_columns()
     url = f"sqlite+aiosqlite:///{tmp_path / 'wallet.db'}"
     engine = create_async_engine(url, connect_args={"timeout": 30})
     factory = async_sessionmaker(engine, expire_on_commit=False)
