@@ -55,6 +55,53 @@ FLAGS: dict[str, dict] = {
         "category": "Analysis cost",
         "env_default": "DETECT_SCOREBOARD_HAIKU",
     },
+    # Next-model flags (film eval chunk 2). Turn on in this order, each only after
+    # its check passes: scoreboard, detection, verify, report. Off is today.
+    # docs/runbooks/feature-flags.md has the checks and how to turn each off.
+    "scoreboard_model_next": {
+        "label": "Next scoreboard model",
+        "description": "Read the score bug (probe and timeline) with SCOREBOARD_MODEL_NEXT_ID, default Haiku 5.5. Wins over Haiku scoreboard reads. Invalid JSON, or a slice whose reads fail the score-delta check, is re-read once on the Sonnet scoreboard model. Turn on first, after the 3-film digit check passes. Off uses today's scoreboard model.",
+        "category": "Analysis cost",
+        "env_default": "SCOREBOARD_MODEL_NEXT_ENABLED",
+    },
+    "detect_model_next": {
+        "label": "Next detection model",
+        "description": "Run detection and the jersey pass on DETECT_MODEL_NEXT_ID, default Sonnet 5.5, with DETECT_EFFORT and DETECT_THINKING. Turn on after the basketball pass bars pass against Sonnet 4.6. Off uses Sonnet 4.6.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_MODEL_NEXT_ENABLED",
+    },
+    "verify_model_next": {
+        "label": "Next verify model",
+        "description": "Run deep-mode verify and play grading on VERIFY_MODEL_NEXT_ID, default Opus 5.5, with VERIFY_EFFORT. Turn on after detection is on and stable. Off uses Opus 4.8.",
+        "category": "Analysis cost",
+        "env_default": "VERIFY_MODEL_NEXT_ENABLED",
+    },
+    "report_model_next": {
+        "label": "Next report model",
+        "description": "Write reports with REPORT_MODEL_NEXT_ID, default Sonnet 5.5, with REPORT_EFFORT and REPORT_THINKING. Turn on last. Off uses ANTHROPIC_MODEL.",
+        "category": "Analysis cost",
+        "env_default": "REPORT_MODEL_NEXT_ENABLED",
+    },
+    # Waste-cut and report flags (film eval chunk 3). Each keeps every coaching
+    # field and every play. Off is today, byte for byte.
+    "detect_compact_json": {
+        "label": "Compact detection JSON",
+        "description": "Ask detection for short keys and numbered enum codes, then decode the reply back to today's exact play dict before anything reads it. Cuts output tokens. The detection prompt text is unchanged; a format note is added after it. Off sends today's request.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_COMPACT_JSON",
+    },
+    "detect_verify_shared_prefix": {
+        "label": "Shared prefix for made/miss verify",
+        "description": "Send the basketball fast made/miss verify with the same cached system text as detection, and move its own instructions, unchanged, into the user turn, so the frames hit the detection cache. Off sends today's verify request.",
+        "category": "Analysis cost",
+        "env_default": "DETECT_VERIFY_SHARED_PREFIX",
+    },
+    "report_computed_stats": {
+        "label": "Computed report stats",
+        "description": "Build the basketball report's shooting lines, free throws, score line and runs in code from the saved plays, and hand them to the report model to copy, not count. Off sends today's report prompt.",
+        "category": "Analysis cost",
+        "env_default": "REPORT_COMPUTED_STATS",
+    },
 }
 
 _TTL_SECONDS = 20.0
