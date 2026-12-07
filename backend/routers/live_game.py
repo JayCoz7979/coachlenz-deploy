@@ -400,12 +400,19 @@ async def live_access(org: Organization = Depends(get_current_org)):
     """Whether this org has unlocked the Live Tracker. Read-only; the UI uses it to
     show the logger or the $7 unlock. The real enforcement is on every route below."""
     from backend.config import settings
+    has_access = has_live_tracker_access(org)
+    # Already unlocked -> never offer checkout again (the UI shows the logger, not a
+    # buy button). Only an org WITHOUT access, when a price + key are configured,
+    # sees checkout as available.
+    checkout_available = (not has_access) and bool(
+        (settings.STRIPE_PRICE_LIVE_TRACKER or "").strip()
+        and (settings.STRIPE_SECRET_KEY or "").strip()
+    )
     return {
-        "has_access": has_live_tracker_access(org),
+        "has_access": has_access,
         "reason": access_reason(org),
         "purchased_at": org.live_tracker_purchased_at.isoformat() if getattr(org, "live_tracker_purchased_at", None) else None,
-        "checkout_available": bool((settings.STRIPE_PRICE_LIVE_TRACKER or "").strip()
-                                   and (settings.STRIPE_SECRET_KEY or "").strip()),
+        "checkout_available": checkout_available,
     }
 
 

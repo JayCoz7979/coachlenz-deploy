@@ -210,6 +210,10 @@ class Settings(BaseSettings):
     # App
     APP_URL: str = "https://coachlenz.com"
     ENVIRONMENT: str = "production"
+    # Extra browser origins allowed for CORS AND for Stripe checkout return URLs,
+    # beyond the built-in app origins. Comma-separated, each trimmed; blanks ignored.
+    # Example: "https://staging.coachlenz.com,https://preview.coachlenz.com"
+    CORS_EXTRA_ORIGINS: str = ""
     # Shared rate-limit storage. The API runs with multiple uvicorn workers, and
     # slowapi's default in-memory storage is PER-PROCESS, so each worker keeps its
     # own counter and the effective limit is ~Nx (N = worker count). Point this at

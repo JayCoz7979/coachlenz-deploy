@@ -228,15 +228,31 @@ def test_paid_org_sport_lock_still_applies():
 
 
 def test_access_endpoint_reports_state_without_gating(monkeypatch):
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
+    # Unpaid, no price configured -> locked, and no checkout to offer.
     monkeypatch.setattr(settings, "STRIPE_PRICE_LIVE_TRACKER", "")
     r = _client(_org()).get("/live/access")
     assert r.status_code == 200
     assert r.json()["has_access"] is False
     assert r.json()["checkout_available"] is False
+    # Unpaid, price + key configured -> locked, and checkout IS available.
+    monkeypatch.setattr(settings, "STRIPE_PRICE_LIVE_TRACKER", "price_test_x")
+    r = _client(_org()).get("/live/access")
+    assert r.json()["has_access"] is False
+    assert r.json()["checkout_available"] is True
+
+
+def test_access_endpoint_hides_checkout_once_unlocked(monkeypatch):
+    # Step 5: an org that already has access never sees a buy button again, even
+    # though a price + key are configured (which is what makes checkout "available"
+    # for an unpaid org).
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
     monkeypatch.setattr(settings, "STRIPE_PRICE_LIVE_TRACKER", "price_test_x")
     r = _client(_org(**PAID)).get("/live/access")
-    assert r.json()["has_access"] is True and r.json()["reason"] == "purchased"
-    assert r.json()["checkout_available"] is True
+    assert r.status_code == 200
+    body = r.json()
+    assert body["has_access"] is True and body["reason"] == "purchased"
+    assert body["checkout_available"] is False
 
 
 def test_every_mutating_route_depends_on_the_gate():
@@ -352,8 +368,38 @@ def test_checkout_creates_one_time_payment_from_env_price(monkeypatch):
     assert seen["client_reference_id"] == _org().id
     assert seen["payment_intent_data"]["metadata"]["kind"] == "live_tracker"
     assert seen["success_url"].startswith(APP_ORIGIN) and seen["cancel_url"].startswith(APP_ORIGIN)
+    # Card only (Apple Pay / Google Pay still ride on "card"): no Klarna/Cash App/bank.
+    assert seen["payment_method_types"] == ["card"]
     # Chargeback evidence row, same as the subscription checkout.
     assert db.added and db.added[0].tier == "live_tracker" and db.added[0].stripe_session_id == "cs_test_1"
+
+
+def test_checkout_is_card_only(monkeypatch):
+    monkeypatch.setattr(settings, "STRIPE_PRICE_LIVE_TRACKER", "price_test_live_tracker")
+    seen = {}
+    monkeypatch.setattr(billing.stripe.checkout.Session, "create",
+                        lambda **kw: seen.update(kw) or SimpleNamespace(url="u", id="cs_1"))
+    asyncio.run(billing.live_tracker_checkout(_body(), _req(), user=_user(), org=_org(), db=_CheckoutDB(_org())))
+    assert seen["payment_method_types"] == ["card"]
+
+
+def test_checkout_accepts_return_url_on_a_cors_extra_origin(monkeypatch):
+    # Step 2: a return URL on a CORS_EXTRA_ORIGINS host is allowed, just like the
+    # built-in app origins; a foreign host is still rejected.
+    extra = "https://staging.coachlenz.com"
+    monkeypatch.setattr(settings, "CORS_EXTRA_ORIGINS", extra)
+    assert billing._allowed_redirect(f"{extra}/live-tracker/success") is True
+    assert billing._allowed_redirect("https://evil.example/live-tracker/success") is False
+
+    monkeypatch.setattr(settings, "STRIPE_PRICE_LIVE_TRACKER", "price_test_x")
+    seen = {}
+    monkeypatch.setattr(billing.stripe.checkout.Session, "create",
+                        lambda **kw: seen.update(kw) or SimpleNamespace(url="u", id="cs_1"))
+    out = asyncio.run(billing.live_tracker_checkout(
+        _body(success=f"{extra}/live-tracker/success", cancel=f"{extra}/live-tracker"),
+        _req(), user=_user(), org=_org(), db=_CheckoutDB(_org())))
+    assert out["checkout_url"] == "u"
+    assert seen["success_url"] == f"{extra}/live-tracker/success"
 
 
 def test_checkout_creates_customer_when_missing(monkeypatch):

@@ -184,7 +184,7 @@ export default function LiveSetupPage() {
       <div style={wrap}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
           <Zap size={22} style={{ color: 'var(--gold)' }} />
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Live Game Logger</h1>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Live Tracker</h1>
         </div>
         <p style={{ color: 'var(--text3)', fontSize: 13, marginBottom: 18 }}>
           Chart every play from the sideline. Generate a halftime breakdown in one tap.

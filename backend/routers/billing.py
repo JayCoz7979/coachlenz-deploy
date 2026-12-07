@@ -141,7 +141,7 @@ def _allowed_redirect(url: str) -> bool:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return False
     origin = f"{parsed.scheme}://{parsed.netloc}"
-    return origin in build_allowed_origins(settings.APP_URL, settings.ENVIRONMENT)
+    return origin in build_allowed_origins(settings.APP_URL, settings.ENVIRONMENT, settings.CORS_EXTRA_ORIGINS)
 
 
 @router.post("/live-tracker/checkout")
@@ -200,6 +200,9 @@ async def live_tracker_checkout(body: LiveTrackerCheckoutRequest, request: Reque
     session = stripe.checkout.Session.create(
         customer=customer_id,
         mode="payment",
+        # Card only. Apple Pay and Google Pay still ride on "card"; this keeps Klarna,
+        # Cash App Pay, and bank debits off the $7 Live Tracker checkout.
+        payment_method_types=["card"],
         line_items=[{"price": price_id, "quantity": 1}],
         success_url=body.success_url,
         cancel_url=body.cancel_url,
