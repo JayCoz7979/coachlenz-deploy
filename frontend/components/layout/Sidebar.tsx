@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth'
 import logo from '../../public/coachlenz-logo.png'
 import {
   LayoutDashboard, Users, Film, FileText, Settings,
-  Share2, ShieldCheck, LogOut, Upload, Link2, Target, ClipboardList, Award, UserPlus, BarChart3, UserCircle, ShieldAlert,
+  Share2, ShieldCheck, LogOut, Upload, Link2, Target, ClipboardList, Award, UserPlus, BarChart3, UserCircle, ShieldAlert, Contact,
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -44,6 +44,7 @@ const NAV_SECTIONS = [
       { href: '/coaches', label: 'Coach Tenure', icon: UserCircle, requiresAdmin: true },
       { href: '/admin', label: 'Admin', icon: ShieldCheck, requiresAdmin: true },
       { href: '/admin/privacy-requests', label: 'Privacy Requests', icon: ShieldAlert, requiresAdmin: true },
+      { href: '/admin/crm', label: 'CRM', icon: Contact, requiresPlatformAdmin: true },
       { href: '/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -90,6 +91,7 @@ export default function Sidebar() {
           const visible = section.items.filter(item => {
             if ((item as any).requiresTenure && !user?.organization?.has_coach_tenure_access) return false
             if ((item as any).requiresAdmin && !user?.organization?.admin_level) return false
+            if ((item as any).requiresPlatformAdmin && !user?.is_platform_admin) return false
             if ((item as any).requiresPermission && !user?.permissions?.includes((item as any).requiresPermission)) return false
             if ((item as any).requiresAdTier && !['athletic_dept', 'district'].includes(user?.organization?.subscription_tier || '')) return false
             return true
