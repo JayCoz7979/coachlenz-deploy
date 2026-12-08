@@ -1,5 +1,5 @@
 import stripe
-from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from fastapi import APIRouter, Depends, HTTPException, Request, Header, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -340,8 +340,55 @@ async def allotment_run_monthly(key: str = "", db: AsyncSession = Depends(get_db
     return {"cycle": cycle, "eligible_orgs": len(orgs), "reset": reset, "skipped": skipped}
 
 
+async def _dispatch_live_tracker_buyer_email(db, data: dict, event: dict, background_tasks) -> None:
+    """After a paid $7 Live Tracker grant has committed, deliver the buyer email and
+    kick off the Resend buyer sequence, out of band. Resolves the buyer email from the
+    Checkout Session (customer_details.email, else the user in metadata.user_id) and
+    uses the session's paid time (the completion / async-success event's `created`) as
+    purchased_at, ISO 8601 UTC. Scheduled on BackgroundTasks so Resend latency never
+    delays Stripe's response; every failure inside is swallowed by the notifier."""
+    from datetime import datetime, timezone
+    from backend.services.buyer_notifications import notify_live_tracker_buyer
+
+    cust = data.get("customer_details") or {}
+    email = (cust.get("email") or "").strip() or None
+    first_name = (cust.get("name") or "").strip() or None
+    if not email:
+        user_id = (data.get("metadata") or {}).get("user_id")
+        if user_id:
+            row = (await db.execute(select(User.email, User.name).where(User.id == user_id))).first()
+            if row:
+                email = (row[0] or "").strip() or None
+                first_name = first_name or ((row[1] or "").strip() or None)
+
+    sid = data.get("id")
+    created = event.get("created")
+    try:
+        when = datetime.fromtimestamp(int(created), tz=timezone.utc) if created else datetime.now(timezone.utc)
+    except (TypeError, ValueError, OSError):
+        when = datetime.now(timezone.utc)
+    purchased_at = when.isoformat().replace("+00:00", "Z")
+
+    if not email:
+        import logging
+        logging.getLogger(__name__).warning(
+            "[billing] $7 Live Tracker buyer email skipped: no email on Stripe session %s", sid)
+        return
+
+    async def _run():
+        await notify_live_tracker_buyer(email, first_name, purchased_at, session_id=sid)
+
+    if background_tasks is not None:
+        background_tasks.add_task(_run)
+    else:
+        # No BackgroundTasks (direct/unit invocation): run inline. The notifier never
+        # raises, so this cannot affect the webhook's result.
+        await _run()
+
+
 @router.post("/webhook")
-async def stripe_webhook(request: Request, stripe_signature: str = Header(None), db: AsyncSession = Depends(get_db)):
+async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
+                         background_tasks: BackgroundTasks = None, db: AsyncSession = Depends(get_db)):
     payload = await request.body()
     try:
         event = stripe.Webhook.construct_event(payload, stripe_signature, settings.STRIPE_WEBHOOK_SECRET)
@@ -376,6 +423,10 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
         await db.rollback()
         return {"received": True, "duplicate": True}
 
+    # True only when THIS delivery made the $7 grant (not a redelivery, extra payment,
+    # unpaid session, or any other kind). Gates the buyer email dispatched after commit.
+    lt_made_grant = False
+
     if et in ("checkout.session.completed", "checkout.session.async_payment_succeeded") \
             and (data.get("metadata") or {}).get("kind") == "live_tracker":
         # $7 Live Tracker unlock. Grant ONLY when Stripe says the session is paid
@@ -387,7 +438,9 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
         )
         if live_tracker_session_is_paid(data):
             org_id = data["metadata"]["org_id"]
-            if not await grant_live_tracker(db, org_id, data.get("id")):
+            if await grant_live_tracker(db, org_id, data.get("id")):
+                lt_made_grant = True
+            else:
                 # Already unlocked by another session: a second paid session is a
                 # double charge. Flag it for a human refund (Stage 2 QA M1).
                 await record_extra_payment(db, org_id, data)
@@ -473,4 +526,13 @@ async def stripe_webhook(request: Request, stripe_signature: str = Header(None),
 
     # One commit: the idempotency marker + all effects persist atomically (or not at all).
     await db.commit()
+
+    # $7 Live Tracker buyer email + buyer sequence, AFTER the grant has committed.
+    # Flag default off => no Resend calls at all and the webhook behaves exactly as
+    # before. Only fires when THIS delivery made the grant; never on redelivery (which
+    # returned above), extra payment, unpaid, or any other checkout kind. Resend
+    # failure/latency can never undo the grant or change this 200.
+    if settings.LIVE_TRACKER_BUYER_EMAIL_ENABLED and lt_made_grant:
+        await _dispatch_live_tracker_buyer_email(db, data, event, background_tasks)
+
     return {"received": True}
