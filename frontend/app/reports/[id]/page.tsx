@@ -41,9 +41,9 @@ interface Report {
 
 const menuItem: CSSProperties = {
   display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 'none',
-  color: '#ede9df', padding: '8px 8px', fontSize: 13, cursor: 'pointer', borderRadius: 6,
+  color: 'var(--text)', padding: '8px 8px', fontSize: 13, cursor: 'pointer', borderRadius: 6,
 }
-const menuHint: CSSProperties = { color: '#7a7a6e', fontSize: 11, marginLeft: 6 }
+const menuHint: CSSProperties = { color: 'var(--text3)', fontSize: 11, marginLeft: 6 }
 const unitChip: CSSProperties = {
   background: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.25)', color: '#C9A84C',
   borderRadius: 6, padding: '4px 9px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
@@ -67,7 +67,7 @@ const SECTION_ICONS: Record<string, any> = {
 function inlineFmt(text: string) {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
     part.startsWith('**') && part.endsWith('**')
-      ? <strong key={i} style={{ color: '#f8f6f0' }}>{part.slice(2, -2)}</strong>
+      ? <strong key={i} style={{ color: 'var(--text)' }}>{part.slice(2, -2)}</strong>
       : <Fragment key={i}>{part}</Fragment>
   )
 }
@@ -85,7 +85,7 @@ function RichText({ text }: { text: string }) {
           return (
             <ul key={bi} style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
               {lines.map((l, li) => (
-                <li key={li} style={{ fontSize: 13, color: '#ede9df', lineHeight: 1.6 }}>{inlineFmt(l.replace(/^\s*[-•*]\s+/, ''))}</li>
+                <li key={li} style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6 }}>{inlineFmt(l.replace(/^\s*[-•*]\s+/, ''))}</li>
               ))}
             </ul>
           )
@@ -95,7 +95,7 @@ function RichText({ text }: { text: string }) {
           return <div key={bi} style={{ fontSize: 13, fontWeight: 700, color: '#C9A84C' }}>{inlineFmt(one.replace(/^#{1,3}\s+/, ''))}</div>
         }
         return (
-          <p key={bi} style={{ fontSize: 13, color: '#ede9df', lineHeight: 1.7, margin: 0 }}>
+          <p key={bi} style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.7, margin: 0 }}>
             {inlineFmt(one.replace(/^\s*[-•*]\s+/, ''))}
           </p>
         )
@@ -108,8 +108,8 @@ function SectionCard({ section }: { section: Section }) {
   const Icon = SECTION_ICONS[section.insight_type ?? 'default'] ?? SECTION_ICONS.default
   return (
     <div style={{
-      background: '#2e2e2e', borderRadius: 6, padding: '20px 24px',
-      border: '1px solid rgba(255,255,255,0.06)',
+      background: 'var(--bg2)', borderRadius: 6, padding: '20px 24px',
+      border: '1px solid var(--border)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
         <div style={{
@@ -119,7 +119,7 @@ function SectionCard({ section }: { section: Section }) {
         }}>
           <Icon size={15} style={{ color: '#C9A84C' }} />
         </div>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: '#f8f6f0', letterSpacing: '0.04em' }}>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '0.04em' }}>
           {section.heading}
         </h3>
       </div>
@@ -577,14 +577,14 @@ export default function ReportPage() {
         <Sidebar />
         <main className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
           <AlertTriangle size={26} style={{ color: '#C9A84C' }} />
-          <p style={{ color: '#f8f6f0', fontSize: 16, fontWeight: 700 }}>Report couldn&apos;t be generated</p>
-          <p style={{ color: '#7a7a6e', maxWidth: 440 }}>{report.message || 'This report could not be generated. Please try again in a few minutes.'}</p>
+          <p style={{ color: 'var(--text)', fontSize: 16, fontWeight: 700 }}>Report couldn&apos;t be generated</p>
+          <p style={{ color: 'var(--text3)', maxWidth: 440 }}>{report.message || 'This report could not be generated. Please try again in a few minutes.'}</p>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 4 }}>
             <button onClick={retry} disabled={retrying}
               style={{ background: '#1B4332', color: '#fff', padding: '8px 18px', borderRadius: 8, fontWeight: 600, display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
               {retrying && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />} Try again
             </button>
-            <Link href="/reports" style={{ color: '#7a7a6e', fontSize: 13, textDecoration: 'none' }}>Back to reports</Link>
+            <Link href="/reports" style={{ color: 'var(--text3)', fontSize: 13, textDecoration: 'none' }}>Back to reports</Link>
             <button onClick={handleDeleteReport} disabled={deleting}
               style={{ background: 'transparent', color: '#e07070', border: 'none', fontSize: 13, cursor: 'pointer' }}>
               Delete report
@@ -603,7 +603,7 @@ export default function ReportPage() {
         <main className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
           {loadError ? (
             <>
-              <p style={{ color: '#4B5563', maxWidth: 420 }}>{loadError}</p>
+              <p style={{ color: 'var(--text2)', maxWidth: 420 }}>{loadError}</p>
               <button
                 onClick={() => window.location.reload()}
                 style={{ background: '#1B4332', color: '#fff', padding: '8px 18px', borderRadius: 8, fontWeight: 600 }}
@@ -628,16 +628,16 @@ export default function ReportPage() {
       <main className="flex-1 overflow-y-auto">
         {/* Header */}
         <div style={{
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid var(--border)',
           padding: '14px 32px', position: 'sticky', top: 0,
-          background: '#1c1c1c', zIndex: 10,
+          background: 'var(--bg)', zIndex: 10,
           display: 'flex', alignItems: 'center', gap: 14,
         }}>
-          <Link href="/reports" style={{ color: '#7a7a6e', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, textDecoration: 'none' }}>
+          <Link href="/reports" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, textDecoration: 'none' }}>
             <ChevronLeft size={15} /> Reports
           </Link>
-          <span style={{ color: 'rgba(255,255,255,0.15)' }}>/</span>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#f8f6f0' }}>{report.title}</span>
+          <span style={{ color: 'var(--border)' }}>/</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{report.title}</span>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
             {report.watermarked && (
               <span style={{
@@ -647,7 +647,7 @@ export default function ReportPage() {
               }}>TRIAL REPORT</span>
             )}
             {report.generated_at && (
-              <span style={{ fontSize: 11, color: '#7a7a6e' }}>
+              <span style={{ fontSize: 11, color: 'var(--text3)' }}>
                 {new Date(report.generated_at).toLocaleDateString()}
               </span>
             )}
@@ -680,20 +680,20 @@ export default function ReportPage() {
                   {menuOpen && (
                     <div style={{
                       position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 20,
-                      background: '#232323', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8,
+                      background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 8,
                       padding: 8, width: 260, boxShadow: '0 10px 30px rgba(0,0,0,0.4)',
                     }}>
                       <button onClick={() => exportFormat('coordinator')} style={menuItem}>Coordinator Report <span style={menuHint}>full detail</span></button>
                       <button onClick={() => exportFormat('head_coach')} style={menuItem}>Head Coach Summary <span style={menuHint}>one page</span></button>
                       <button onClick={() => exportFormat('player')} style={menuItem}>Player Bulletins <span style={menuHint}>per player</span></button>
                       <button onClick={exportOnePager} style={menuItem}>Player Game Plan <span style={menuHint}>1 page, print</span></button>
-                      <div style={{ fontSize: 10, color: '#7a7a6e', letterSpacing: '0.1em', padding: '8px 8px 4px' }}>POSITION COACH BRIEF</div>
+                      <div style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.1em', padding: '8px 8px 4px' }}>POSITION COACH BRIEF</div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '0 4px 4px' }}>
                         {POSITION_UNITS.map(u => (
                           <button key={u.code} onClick={() => exportFormat('position', u.code)} style={unitChip}>{u.label}</button>
                         ))}
                       </div>
-                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', marginTop: 6, paddingTop: 6 }}>
+                      <div style={{ borderTop: '1px solid var(--border)', marginTop: 6, paddingTop: 6 }}>
                         <button onClick={downloadCsv} style={menuItem}>Play data (CSV) <span style={menuHint}>every tagged play</span></button>
                       </div>
                     </div>
@@ -714,7 +714,7 @@ export default function ReportPage() {
                   {shareOpen && (
                     <div style={{
                       position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 20,
-                      background: '#232323', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8,
+                      background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 8,
                       padding: 8, width: 300, boxShadow: '0 10px 30px rgba(0,0,0,0.4)',
                     }}>
                       {!share ? (
@@ -724,7 +724,7 @@ export default function ReportPage() {
                       ) : (
                         <div style={{ padding: 4 }}>
                           <input readOnly value={share.url} onFocus={e => e.currentTarget.select()}
-                            style={{ width: '100%', fontSize: 11, padding: '6px 8px', background: '#1c1c1c', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#f8f6f0' }} />
+                            style={{ width: '100%', fontSize: 11, padding: '6px 8px', background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)' }} />
                           <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                             <button onClick={() => { navigator.clipboard.writeText(share.url); setShareCopied(true); setTimeout(() => setShareCopied(false), 2000) }}
                               style={{ flex: 1, fontSize: 12, fontWeight: 700, background: '#C9A84C', color: '#1c1c1c', border: 'none', borderRadius: 4, padding: '6px', cursor: 'pointer' }}>
@@ -735,7 +735,7 @@ export default function ReportPage() {
                               Revoke
                             </button>
                           </div>
-                          <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 6 }}>Expires {new Date(share.expires_at).toLocaleDateString()}</div>
+                          <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 6 }}>Expires {new Date(share.expires_at).toLocaleDateString()}</div>
                         </div>
                       )}
                     </div>
@@ -761,8 +761,8 @@ export default function ReportPage() {
         <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 32px 64px' }}>
           {/* §9 FERPA confidentiality notice — on every report output */}
           <div style={{
-            fontSize: 11, color: '#7a7a6e', background: 'rgba(255,255,255,0.02)',
-            border: '1px solid rgba(255,255,255,0.06)', borderRadius: 6,
+            fontSize: 11, color: 'var(--text3)', background: 'var(--bg2)',
+            border: '1px solid var(--border)', borderRadius: 6,
             padding: '8px 14px', marginBottom: 20,
           }}>
             🔒 {FERPA_NOTE}
@@ -773,24 +773,24 @@ export default function ReportPage() {
           {!isProcessing && report.data_quality && report.data_quality.plays > 0 && (
             <div style={{
               display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'center',
-              background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(45,140,64,0.25)',
+              background: 'var(--bg2)', border: '1px solid rgba(45,140,64,0.25)',
               borderRadius: 8, padding: '14px 20px', marginBottom: 20,
             }}>
               <div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: '#f8f6f0', lineHeight: 1 }}>{report.data_quality.plays}</div>
-                <div style={{ fontSize: 10, color: '#7a7a6e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Plays analyzed</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)', lineHeight: 1 }}>{report.data_quality.plays}</div>
+                <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Plays analyzed</div>
               </div>
               <div>
                 <div style={{ fontSize: 22, fontWeight: 800, color: '#2d8c40', lineHeight: 1 }}>{report.data_quality.confident_pct}%</div>
-                <div style={{ fontSize: 10, color: '#7a7a6e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>High confidence</div>
+                <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>High confidence</div>
               </div>
               {report.data_quality.flagged > 0 && (
                 <div>
                   <div style={{ fontSize: 22, fontWeight: 800, color: '#C9A84C', lineHeight: 1 }}>{report.data_quality.flagged}</div>
-                  <div style={{ fontSize: 10, color: '#7a7a6e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Flagged for your review</div>
+                  <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Flagged for your review</div>
                 </div>
               )}
-              <div style={{ flex: 1, minWidth: 200, fontSize: 12, color: '#9a9a8e' }}>
+              <div style={{ flex: 1, minWidth: 200, fontSize: 12, color: 'var(--text2)' }}>
                 {report.data_quality.flagged > 0
                   ? `${report.data_quality.confident} plays the AI is confident in, ${report.data_quality.flagged} it flagged for you to verify before you game-plan around them.`
                   : `Every detected play cleared the confidence bar.`}
@@ -808,10 +808,10 @@ export default function ReportPage() {
               borderRadius: 8, padding: '24px 32px', textAlign: 'center', marginBottom: 32,
             }}>
               <Loader2 size={32} style={{ color: '#C9A84C', animation: 'spin 1s linear infinite', margin: '0 auto 12px', display: 'block' }} />
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#f8f6f0', marginBottom: 6 }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
                 AI is analyzing your film...
               </div>
-              <div style={{ fontSize: 13, color: '#7a7a6e' }}>
+              <div style={{ fontSize: 13, color: 'var(--text3)' }}>
                 This can take a few minutes for a full game. The page will update automatically.
               </div>
             </div>
@@ -851,8 +851,8 @@ export default function ReportPage() {
                       <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
                         {counts.map(c => (
                           <div key={c.label}>
-                            <div style={{ fontSize: 24, fontWeight: 700, color: '#f8f6f0', fontFamily: 'var(--font-bebas)' }}>{String(c.value)}</div>
-                            <div style={{ fontSize: 11, color: '#7a7a6e', textTransform: 'capitalize' }}>{c.label}</div>
+                            <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--text)', fontFamily: 'var(--font-bebas)' }}>{String(c.value)}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'capitalize' }}>{c.label}</div>
                           </div>
                         ))}
                       </div>
@@ -955,14 +955,14 @@ export default function ReportPage() {
             const displaySections = recoverSections(report.sections)
             return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ fontSize: 11, letterSpacing: '0.15em', color: '#7a7a6e', marginBottom: 4, fontWeight: 700 }}>
+              <div style={{ fontSize: 11, letterSpacing: '0.15em', color: 'var(--text3)', marginBottom: 4, fontWeight: 700 }}>
                 TENDENCY ANALYSIS — {displaySections.length} SECTION{displaySections.length !== 1 ? 'S' : ''}
               </div>
               {displaySections.map((s, i) => <SectionCard key={i} section={s} />)}
             </div>
             )
           })() : !isProcessing ? (
-            <div style={{ textAlign: 'center', color: '#7a7a6e', padding: '48px 0' }}>
+            <div style={{ textAlign: 'center', color: 'var(--text3)', padding: '48px 0' }}>
               <FileText size={40} style={{ margin: '0 auto 12px', display: 'block', opacity: 0.3 }} />
               <div>No report content generated. The AI worker may still be starting up.</div>
             </div>

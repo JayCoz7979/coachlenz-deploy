@@ -104,13 +104,13 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
   return (
     <div style={{ marginTop: 32 }}>
       <div style={{
-        background: '#2e2e2e', borderRadius: 8, border: '1px solid rgba(255,255,255,0.06)',
+        background: 'var(--bg2)', borderRadius: 8, border: '1px solid var(--border)',
         overflow: 'hidden',
       }}>
         {/* Identity disclosure — the assistant says who it is and its one rule. */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10, padding: '14px 20px',
-          borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(201,168,76,0.04)',
+          borderBottom: '1px solid var(--border)', background: 'rgba(201,168,76,0.04)',
         }}>
           <div style={{
             width: 32, height: 32, borderRadius: 6, background: 'rgba(201,168,76,0.1)',
@@ -119,8 +119,8 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
             <MessageSquare size={15} style={{ color: '#C9A84C' }} />
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#f8f6f0' }}>Ask the Film Assistant</div>
-            <div style={{ fontSize: 12, color: '#7a7a6e' }}>Answers come only from this game&apos;s film. Included with your report.</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>Ask the Film Assistant</div>
+            <div style={{ fontSize: 12, color: 'var(--text3)' }}>Answers come only from this game&apos;s film. Included with your report.</div>
           </div>
         </div>
 
@@ -128,7 +128,7 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
         <div ref={scrollRef} style={{ maxHeight: 420, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           {messages.length === 0 && !sending && (
             <div style={{ padding: '10px 0 4px' }}>
-              <div style={{ color: '#7a7a6e', fontSize: 12, marginBottom: 10 }}>Start with one of these, or ask your own:</div>
+              <div style={{ color: 'var(--text3)', fontSize: 12, marginBottom: 10 }}>Start with one of these, or ask your own:</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {starters.map(q => (
                   <button key={q} onClick={() => send(q)} style={{
@@ -145,11 +145,11 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
             <div key={m.id} style={{ display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
               <div style={{
                 maxWidth: '82%',
-                background: m.role === 'user' ? 'rgba(27,67,50,0.5)' : '#252525',
-                border: `1px solid ${m.role === 'user' ? 'rgba(45,140,64,0.3)' : 'rgba(255,255,255,0.07)'}`,
+                background: m.role === 'user' ? 'rgba(27,67,50,0.5)' : 'var(--bg3)',
+                border: `1px solid ${m.role === 'user' ? 'rgba(45,140,64,0.3)' : 'var(--border)'}`,
                 borderRadius: 10, padding: '10px 14px',
               }}>
-                <div style={{ fontSize: 13, color: '#ede9df', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{m.content}</div>
+                <div style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{m.content}</div>
 
                 {/* Assistant footer: confidence band, verify flag, cited cutups.
                     Skipped on an ungrounded answer — the message already says so. */}
@@ -176,7 +176,7 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
 
           {sending && (
             <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-              <div style={{ background: '#252525', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '10px 14px' }}>
+              <div style={{ background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px' }}>
                 <Loader2 size={15} style={{ color: '#C9A84C', animation: 'spin 1s linear infinite' }} />
               </div>
             </div>
@@ -184,8 +184,8 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
         </div>
 
         {/* Composer */}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', padding: 14 }}>
-          {error && <div style={{ fontSize: 12, color: '#e07070', marginBottom: 8 }}>{error}</div>}
+        <div style={{ borderTop: '1px solid var(--border)', padding: 14 }}>
+          {error && <div style={{ fontSize: 12, color: 'var(--error)', marginBottom: 8 }}>{error}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               value={input}
@@ -195,8 +195,8 @@ export default function ReportChat({ reportId, sport }: { reportId: string; spor
               maxLength={1000}
               disabled={sending}
               style={{
-                flex: 1, background: '#1c1c1c', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8,
-                color: '#f8f6f0', fontSize: 13, padding: '10px 12px', outline: 'none',
+                flex: 1, background: 'var(--bg3)', border: '1px solid var(--border)', borderRadius: 8,
+                color: 'var(--text)', fontSize: 13, padding: '10px 12px', outline: 'none',
               }}
             />
             <button
