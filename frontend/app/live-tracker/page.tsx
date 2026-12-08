@@ -115,16 +115,16 @@ export default function LiveTrackerPage() {
   )
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col" style={{ color: 'var(--text)' }}>
-      <header className="border-b border-gray-800 px-4 sm:px-8 py-3 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
+      <header className="px-4 sm:px-8 py-3 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
         <Link href="/live-tracker" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logo.src} alt="CoachLenz" style={{ height: 28, width: 'auto' }} />
+          <img src={logo.src} alt="CoachLenz" style={{ height: 40, width: 'auto' }} />
         </Link>
         {signedIn === false && (
           <Link href="/login" onClick={() => rememberNext('/live-tracker?start=1')}
-            className="text-sm text-gray-400 hover:text-gray-100"
-            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 8px' }}>Sign in</Link>
+            className="text-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 8px', color: 'var(--text2)' }}>Sign in</Link>
         )}
       </header>
 
@@ -132,7 +132,7 @@ export default function LiveTrackerPage() {
         {view === 'cancel' && (
           <div className="card" style={{ marginBottom: 20, border: '1px solid var(--border2)' }} data-testid="checkout-canceled">
             <div style={{ fontWeight: 800, marginBottom: 6 }}>Checkout canceled</div>
-            <p className="text-sm text-gray-400" style={{ margin: 0 }}>
+            <p className="text-sm" style={{ margin: 0, color: 'var(--text2)' }}>
               You were not charged and nothing changed on your account. You can try again whenever you are ready.
             </p>
           </div>
@@ -145,7 +145,7 @@ export default function LiveTrackerPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 18, marginBottom: 8, color: 'var(--gold)' }}>
                   <CheckCircle2 size={20} /> You are in
                 </div>
-                <p className="text-sm text-gray-400" style={{ marginTop: 0 }}>The Live Tracker is unlocked for your account.</p>
+                <p className="text-sm" style={{ marginTop: 0, color: 'var(--text2)' }}>The Live Tracker is unlocked for your account.</p>
                 <Link href="/live" className="btn-primary w-full" style={{ minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
                   Open the Live Tracker
                 </Link>
@@ -155,7 +155,7 @@ export default function LiveTrackerPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, marginBottom: 6 }}>
                   {!waitedOut && <Loader2 size={16} className="animate-spin" />} Confirming your payment
                 </div>
-                <p className="text-sm text-gray-400" style={{ margin: 0 }}>
+                <p className="text-sm" style={{ margin: 0, color: 'var(--text2)' }}>
                   {waitedOut
                     ? 'Your payment has not been confirmed yet. Refresh this page in a minute. If it still does not unlock, contact support and we will sort it out.'
                     : 'This usually takes a few seconds. Access unlocks once Stripe confirms the payment.'}
@@ -168,10 +168,10 @@ export default function LiveTrackerPage() {
         <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--gold)', marginBottom: 10 }}>
           CoachLenz Live Tracker
         </p>
-        <h1 className="text-3xl sm:text-4xl font-bold" style={{ lineHeight: 1.15, marginBottom: 14 }}>
+        <h1 className="text-3xl sm:text-4xl font-bold" style={{ lineHeight: 1.15, marginBottom: 14, color: 'var(--text)' }}>
           Chart the game live. Get the Halftime Sheet at the break.
         </h1>
-        <p className="text-gray-400" style={{ fontSize: 16, marginBottom: 20 }}>
+        <p style={{ fontSize: 16, marginBottom: 20, color: 'var(--text2)' }}>
           Track stats from the sideline on your phone, then tap once for a Halftime Sheet built from what
           actually happened in the first half. For Football, Flag Football, and Basketball.
         </p>
@@ -179,11 +179,11 @@ export default function LiveTrackerPage() {
         <div className="card" style={{ marginBottom: 22 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 14 }}>
             <span style={{ fontSize: 36, fontWeight: 800 }}>$7</span>
-            <span className="text-gray-400 text-sm">USD, one time</span>
+            <span className="text-sm" style={{ color: 'var(--text2)' }}>USD, one time</span>
           </div>
           {hasAccess && view !== 'success' ? (
             <>
-              <p className="text-sm text-gray-400" style={{ marginTop: 0 }}>The Live Tracker is already unlocked for your account.</p>
+              <p className="text-sm" style={{ marginTop: 0, color: 'var(--text2)' }}>The Live Tracker is already unlocked for your account.</p>
               <Link href="/live" className="btn-primary w-full" style={{ minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
                 Open the Live Tracker
               </Link>
@@ -191,8 +191,8 @@ export default function LiveTrackerPage() {
           ) : view !== 'success' ? (
             <>
               {cta(view === 'cancel' ? 'Try again: $7 one time' : 'Get the Live Tracker for $7')}
-              {error && <div className="text-red-400 text-sm bg-red-400/10 rounded p-3" style={{ marginTop: 12 }}>{error}</div>}
-              <p className="text-xs text-gray-500" style={{ marginTop: 10, marginBottom: 0, textAlign: 'center' }}>
+              {error && <div className="text-sm rounded p-3" style={{ marginTop: 12, color: 'var(--error)', background: 'var(--error-bg)' }}>{error}</div>}
+              <p className="text-xs" style={{ marginTop: 10, marginBottom: 0, textAlign: 'center', color: 'var(--text3)' }}>
                 {signedIn === false ? 'Create your account (or sign in), then checkout. ' : ''}Secure checkout by Stripe.
               </p>
             </>
@@ -205,7 +205,7 @@ export default function LiveTrackerPage() {
               <Icon size={20} style={{ color: 'var(--gold)', flexShrink: 0, marginTop: 2 }} />
               <div>
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>{title}</div>
-                <div className="text-sm text-gray-400">{body}</div>
+                <div className="text-sm" style={{ color: 'var(--text2)' }}>{body}</div>
               </div>
             </div>
           ))}
@@ -213,7 +213,7 @@ export default function LiveTrackerPage() {
 
         <div className="card" style={{ marginBottom: 22 }}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>Built for the sideline</div>
-          <ul className="text-sm text-gray-400" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+          <ul className="text-sm" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7, color: 'var(--text2)' }}>
             <li>Football, Flag Football, and Basketball.</li>
             <li>Big tap targets for one-handed logging.</li>
             <li>Each play saves as you log it. If the signal drops once a game is open, plays wait on your phone and sync when the connection returns.</li>
@@ -227,7 +227,7 @@ export default function LiveTrackerPage() {
         </div>
       </main>
 
-      <footer className="text-center text-xs text-gray-600" style={{ padding: '0 16px 24px' }}>
+      <footer className="text-center text-xs" style={{ padding: '0 16px 24px', color: 'var(--text3)' }}>
         Powered by <a href="https://cosbyaisolutions.com" className="text-brand-500 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
       </footer>
     </div>
