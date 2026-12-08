@@ -73,7 +73,7 @@ export default function GradesPage() {
           </div>
 
           {games.length === 0 ? (
-            <div className="card text-center text-gray-400">No games yet. Import and analyze film to see grades.</div>
+            <div className="card text-center" style={{ color: 'var(--text2)' }}>No games yet. Import and analyze film to see grades.</div>
           ) : (
             <>
               <div className="mb-6 no-print">
@@ -84,9 +84,9 @@ export default function GradesPage() {
               </div>
 
               {loading ? (
-                <p className="text-gray-400">Loading…</p>
+                <p style={{ color: 'var(--text2)' }}>Loading…</p>
               ) : !hasGrades ? (
-                <div className="card text-center text-gray-400">
+                <div className="card text-center" style={{ color: 'var(--text2)' }}>
                   No player grades for this game yet. Run a <strong>Deep + Grade</strong> analysis (the opt-in technique-grading pass) to populate this board.
                 </div>
               ) : (
@@ -94,7 +94,7 @@ export default function GradesPage() {
                   <div className="g-card card overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="text-left text-gray-400 border-b border-gray-700">
+                        <tr className="text-left border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                           <th className="py-2 pr-4">Player</th>
                           {sheet!.play_types.map(t => <th key={t} className="py-2 px-2 text-center">{t}</th>)}
                           <th className="py-2 pl-2 text-center">Overall</th>
@@ -102,8 +102,8 @@ export default function GradesPage() {
                       </thead>
                       <tbody>
                         {sheet!.players.map(p => (
-                          <tr key={p.jersey} className="border-b border-gray-800/60">
-                            <td className="py-2 pr-4"><span className="font-mono text-gray-400">#{p.jersey}</span> {p.name || ''} <span className="text-xs text-gray-600">{p.unit}</span></td>
+                          <tr key={p.jersey} className="border-b" style={{ borderColor: 'var(--border)' }}>
+                            <td className="py-2 pr-4"><span className="font-mono" style={{ color: 'var(--text2)' }}>#{p.jersey}</span> {p.name || ''} <span className="text-xs" style={{ color: 'var(--text3)' }}>{p.unit}</span></td>
                             {sheet!.play_types.map(t => {
                               const c = sheet!.cells[p.jersey]?.[t]
                               return <td key={t} className="py-1 px-2 text-center g-cell" style={c ? { background: GRADE_BG[c.letter] } : {}}>{c ? c.letter : '—'}</td>
@@ -115,12 +115,12 @@ export default function GradesPage() {
                         ))}
                       </tbody>
                       <tfoot>
-                        <tr className="border-t border-gray-700 text-gray-400">
+                        <tr className="border-t" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                           <td className="py-2 pr-4 font-semibold">Position group avg</td>
                           <td colSpan={sheet!.play_types.length + 1} className="py-2">
                             <div className="flex flex-wrap gap-3">
                               {Object.entries(sheet!.position_group_averages).map(([unit, avg]) => (
-                                <span key={unit} className="text-xs g-cell">{unit}: <strong style={{ color: '#f8f6f0' }}>{avg.letter}</strong></span>
+                                <span key={unit} className="text-xs g-cell">{unit}: <strong style={{ color: 'var(--text)' }}>{avg.letter}</strong></span>
                               ))}
                             </div>
                           </td>
@@ -134,8 +134,8 @@ export default function GradesPage() {
                       <div className="font-semibold mb-2">Coach notes</div>
                       <div className="space-y-2">
                         {annotations.map(a => (
-                          <div key={a.id} className="text-sm text-gray-300 border-b border-gray-800/60 pb-2">
-                            {a.jersey && <span className="font-mono text-gray-500 mr-2">#{a.jersey}</span>}{a.note}
+                          <div key={a.id} className="text-sm border-b pb-2" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
+                            {a.jersey && <span className="font-mono mr-2" style={{ color: 'var(--text3)' }}>#{a.jersey}</span>}{a.note}
                           </div>
                         ))}
                       </div>

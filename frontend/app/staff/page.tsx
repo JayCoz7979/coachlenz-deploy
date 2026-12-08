@@ -84,13 +84,13 @@ export default function StaffPage() {
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-2xl font-bold">Staff</h2>
-              <p className="text-gray-400 text-sm">Invite coaches to your program, set their role, and manage access.</p>
+              <p className="text-sm" style={{ color: 'var(--text2)' }}>Invite coaches to your program, set their role, and manage access.</p>
             </div>
             <button onClick={() => setShowForm(s => !s)} className="btn-primary flex items-center gap-2"><UserPlus size={16} /> Invite Coach</button>
           </div>
 
           {msg && <div className="mb-4 text-sm bg-brand-500/10 border border-brand-500/30 text-brand-400 rounded p-2">{msg}</div>}
-          {err && <div className="mb-4 text-sm bg-red-400/10 border border-red-400/30 text-red-400 rounded p-2">{err}</div>}
+          {err && <div className="mb-4 text-sm border border-red-400/30 rounded p-2" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>{err}</div>}
 
           {showForm && (
             <form onSubmit={invite} className="card mb-6 space-y-4">
@@ -109,7 +109,7 @@ export default function StaffPage() {
 
           <div className="card">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-gray-400 border-b border-gray-800">
+              <thead><tr className="text-left border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                 <th className="py-2">Name</th><th className="py-2">Email</th><th className="py-2">Role</th><th className="py-2">Status</th><th></th>
               </tr></thead>
               <tbody>
@@ -117,27 +117,27 @@ export default function StaffPage() {
                   const isOwner = s.role === 'owner'
                   const isSelf = s.id === user?.id
                   return (
-                    <tr key={s.id} className="border-b border-gray-800/60">
+                    <tr key={s.id} className="border-b" style={{ borderColor: 'var(--border)' }}>
                       <td className="py-2">{s.name}</td>
-                      <td className="py-2 text-gray-400">{s.email}</td>
+                      <td className="py-2" style={{ color: 'var(--text2)' }}>{s.email}</td>
                       <td className="py-2">
-                        {isOwner ? <span className="text-gray-300">Owner</span> : (
+                        {isOwner ? <span style={{ color: 'var(--text2)' }}>Owner</span> : (
                           <select className="input py-1 text-xs" value={s.role} onChange={e => changeRole(s.id, e.target.value)}>
                             {!ROLE_LABEL[s.role] && <option value={s.role}>{s.role}</option>}
                             {assignableRoles.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                           </select>
                         )}
                       </td>
-                      <td className="py-2">{s.is_active ? <span className="text-brand-400">Active</span> : <span className="text-gray-500">Revoked</span>}</td>
+                      <td className="py-2">{s.is_active ? <span className="text-brand-400">Active</span> : <span style={{ color: 'var(--text3)' }}>Revoked</span>}</td>
                       <td className="py-2 text-right">
                         {!isOwner && !isSelf && (s.is_active
-                          ? <button onClick={() => revoke(s.id)} className="text-gray-500 hover:text-red-400 flex items-center gap-1 ml-auto"><UserX size={15} /> Revoke</button>
-                          : <button onClick={() => reactivate(s.id)} className="text-gray-500 hover:text-brand-400 flex items-center gap-1 ml-auto"><UserCheck size={15} /> Reactivate</button>)}
+                          ? <button onClick={() => revoke(s.id)} className="[color:var(--text3)] hover:[color:var(--error)] flex items-center gap-1 ml-auto"><UserX size={15} /> Revoke</button>
+                          : <button onClick={() => reactivate(s.id)} className="[color:var(--text3)] hover:text-brand-400 flex items-center gap-1 ml-auto"><UserCheck size={15} /> Reactivate</button>)}
                       </td>
                     </tr>
                   )
                 })}
-                {staff.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-gray-500">Just you so far. Invite a coach to get started.</td></tr>}
+                {staff.length === 0 && <tr><td colSpan={5} className="py-6 text-center" style={{ color: 'var(--text3)' }}>Just you so far. Invite a coach to get started.</td></tr>}
               </tbody>
             </table>
           </div>

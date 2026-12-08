@@ -75,12 +75,12 @@ export default function TeamsPage() {
               <div key={t.id} className="card flex items-center justify-between">
                 <div>
                   <div className="font-semibold flex items-center gap-2"><Users size={16} className="text-brand-400" />{t.name}</div>
-                  <div className="text-sm text-gray-400 mt-1">{t.sport?.replace(/_/g,' ')} {t.level && `· ${t.level}`} {t.season && `· ${t.season}`}</div>
+                  <div className="text-sm mt-1" style={{ color: 'var(--text2)' }}>{t.sport?.replace(/_/g,' ')} {t.level && `· ${t.level}`} {t.season && `· ${t.season}`}</div>
                 </div>
-                <button onClick={() => deleteTeam(t.id)} className="text-gray-500 hover:text-red-400 transition-colors"><Trash2 size={16} /></button>
+                <button onClick={() => deleteTeam(t.id)} className="hover:text-red-400 transition-colors" style={{ color: 'var(--text3)' }}><Trash2 size={16} /></button>
               </div>
             ))}
-            {teams.length === 0 && <div className="text-center text-gray-500 py-12">No teams yet. Create your first team to get started.</div>}
+            {teams.length === 0 && <div className="text-center py-12" style={{ color: 'var(--text3)' }}>No teams yet. Create your first team to get started.</div>}
           </div>
         </div>
       </main>

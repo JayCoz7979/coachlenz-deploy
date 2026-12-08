@@ -69,32 +69,32 @@ export default function AdminPrivacyRequestsPage() {
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
-      <main className="flex-1 overflow-y-auto bg-gray-950 p-8 text-gray-200">
+      <main className="flex-1 overflow-y-auto p-8" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
         <div className="max-w-4xl mx-auto">
           <h1 className="text-2xl font-bold mb-1">Privacy Requests</h1>
-          <p className="text-gray-400 text-sm mb-6">
+          <p className="text-sm mb-6" style={{ color: 'var(--text2)' }}>
             COPPA/FERPA parent data access &amp; deletion requests. Verify the requester (coordinate with
             the school), then fulfill or reject. Deletion emails a certificate. Find roster player / game
             IDs in the org’s roster and games views.
           </p>
-          {err && <p className="text-red-400 text-sm mb-4">{err}</p>}
-          {reqs.length === 0 && <p className="text-gray-500">No requests yet.</p>}
+          {err && <p className="text-sm mb-4" style={{ color: 'var(--error)' }}>{err}</p>}
+          {reqs.length === 0 && <p style={{ color: 'var(--text3)' }}>No requests yet.</p>}
 
           <div className="space-y-4">
             {reqs.map(r => (
-              <div key={r.id} className="border border-gray-800 rounded-lg p-4 bg-gray-900/50">
+              <div key={r.id} className="border rounded-lg p-4" style={{ background: 'var(--bg2)', borderColor: 'var(--border)' }}>
                 <div className="flex items-center justify-between gap-3 mb-2">
                   <div className="font-semibold">
                     {r.request_type === 'deletion' ? 'Deletion' : 'Access'} — {r.student_name}
                   </div>
-                  <span className={`text-xs px-2 py-0.5 rounded ${badge[r.status] || 'bg-gray-700'}`}>{r.status}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded ${badge[r.status] || 'bg-[var(--bg3)]'}`}>{r.status}</span>
                 </div>
-                <div className="text-sm text-gray-400 space-y-0.5 mb-3">
+                <div className="text-sm space-y-0.5 mb-3" style={{ color: 'var(--text2)' }}>
                   <div>From: {r.requester_name} ({r.relationship}) — {r.requester_email}</div>
                   <div>School/program: {r.school_or_org || '—'}</div>
                   <div>Identifiers: {r.student_details || '—'}</div>
                   {r.details && <div>Details: {r.details}</div>}
-                  {r.resolution_note && <div className="text-gray-500 whitespace-pre-line">Log: {r.resolution_note}</div>}
+                  {r.resolution_note && <div className="whitespace-pre-line" style={{ color: 'var(--text3)' }}>Log: {r.resolution_note}</div>}
                   {r.certificate_id && <div className="text-brand-400">Certificate: {r.certificate_id}</div>}
                 </div>
 
@@ -120,11 +120,11 @@ export default function AdminPrivacyRequestsPage() {
                         <input className="input" placeholder="Game IDs to delete entirely — school-authorized (comma-separated)"
                           value={games[r.id] || ''} onChange={e => setGames(s => ({ ...s, [r.id]: e.target.value }))} />
                         {preview[r.id] && (
-                          <div className="text-xs bg-gray-800/60 border border-gray-700 rounded p-2 text-gray-300">
-                            <div className="font-semibold text-gray-200 mb-1">Preview — this will remove:</div>
+                          <div className="text-xs border rounded p-2" style={{ background: 'var(--bg3)', borderColor: 'var(--border)', color: 'var(--text2)' }}>
+                            <div className="font-semibold mb-1" style={{ color: 'var(--text)' }}>Preview — this will remove:</div>
                             <div>Players: {preview[r.id].players_deleted} · Plays de-identified: {preview[r.id].events_scrubbed} · Archived-snapshot plays: {preview[r.id].archive_plays_scrubbed} · Games deleted: {preview[r.id].games_deleted}</div>
                             {(preview[r.id].per_player || []).map((p: any, i: number) => (
-                              <div key={i} className="text-gray-400">• #{p.jersey} {p.name} — {p.plays_deidentified} plays, {p.archive_plays_deidentified} archived</div>
+                              <div key={i} style={{ color: 'var(--text2)' }}>• #{p.jersey} {p.name} — {p.plays_deidentified} plays, {p.archive_plays_deidentified} archived</div>
                             ))}
                           </div>
                         )}
@@ -134,7 +134,7 @@ export default function AdminPrivacyRequestsPage() {
                       value={note[r.id] || ''} onChange={e => setNote(s => ({ ...s, [r.id]: e.target.value }))} />
                     <div className="flex gap-2">
                       {r.request_type === 'deletion' && (
-                        <button disabled={busy === r.id} onClick={() => previewReq(r)} className="px-3 py-2 rounded border border-gray-600 text-gray-200 text-sm">Preview</button>
+                        <button disabled={busy === r.id} onClick={() => previewReq(r)} className="px-3 py-2 rounded border text-sm" style={{ borderColor: 'var(--border2)', color: 'var(--text)' }}>Preview</button>
                       )}
                       <button disabled={busy === r.id || (r.request_type === 'deletion' && !preview[r.id])} onClick={() => fulfill(r)} className="btn-primary">
                         {r.request_type === 'deletion' ? 'Delete & certify' : 'Mark fulfilled'}
@@ -142,7 +142,7 @@ export default function AdminPrivacyRequestsPage() {
                       <button disabled={busy === r.id} onClick={() => reject(r)} className="px-3 py-2 rounded border border-red-800 text-red-400 text-sm">Reject</button>
                     </div>
                     {r.request_type === 'deletion' && !preview[r.id] && (
-                      <p className="text-xs text-gray-500">Run Preview first — deletion is irreversible.</p>
+                      <p className="text-xs" style={{ color: 'var(--text3)' }}>Run Preview first — deletion is irreversible.</p>
                     )}
                   </div>
                 )}

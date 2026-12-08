@@ -58,12 +58,12 @@ export default function CoachesPage() {
                   <UserCircle size={32} className="text-brand-400" />
                   <div>
                     <div className="font-semibold">{c.name}</div>
-                    <div className="text-sm text-gray-400">{c.sport} {c.position && `· ${c.position}`}</div>
+                    <div className="text-sm" style={{ color: 'var(--text2)' }}>{c.sport} {c.position && `· ${c.position}`}</div>
                   </div>
                 </div>
               </Link>
             ))}
-            {coaches.length === 0 && <div className="text-center text-gray-500 py-12">No coaches added yet.</div>}
+            {coaches.length === 0 && <div className="text-center py-12" style={{ color: 'var(--text3)' }}>No coaches added yet.</div>}
           </div>
         </div>
       </main>

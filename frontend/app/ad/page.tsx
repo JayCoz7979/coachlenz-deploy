@@ -80,7 +80,7 @@ export default function AdDashboardPage() {
         <main className="flex-1 overflow-y-auto p-8">
           <div className="max-w-lg mx-auto card text-center mt-16">
             <h2 className="text-xl font-bold mb-2">Usage Dashboard</h2>
-            <p className="text-gray-400 text-sm mb-4">The usage dashboard, per-coach limits, and usage exports are part of the Athletic Dept and District plans.</p>
+            <p className="text-sm mb-4" style={{ color: 'var(--text2)' }}>The usage dashboard, per-coach limits, and usage exports are part of the Athletic Dept and District plans.</p>
             <Link href="/settings/billing" className="btn-primary inline-block">See plans</Link>
           </div>
         </main>
@@ -96,7 +96,7 @@ export default function AdDashboardPage() {
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-2xl font-bold">Usage Dashboard</h2>
-              <p className="text-gray-400 text-sm">Analysis usage by coach this month, with per-coach limits.</p>
+              <p className="text-sm" style={{ color: 'var(--text2)' }}>Analysis usage by coach this month, with per-coach limits.</p>
             </div>
             <button onClick={exportCsv} className="btn-secondary flex items-center gap-2"><Download size={16} /> Export CSV</button>
           </div>
@@ -111,7 +111,7 @@ export default function AdDashboardPage() {
                     ? <CheckCircle2 size={18} className="text-brand-400" />
                     : <AlertTriangle size={18} className="text-gold" />}
                   <h3 className="font-semibold">Coach activity</h3>
-                  <span className="text-xs text-gray-500">no login or analysis in {inactive.days} days</span>
+                  <span className="text-xs" style={{ color: 'var(--text3)' }}>no login or analysis in {inactive.days} days</span>
                 </div>
                 <select value={days} onChange={e => { const d = Number(e.target.value); setDays(d); loadInactive(d) }}
                   className="input py-1 text-xs" style={{ width: 'auto' }}>
@@ -126,10 +126,10 @@ export default function AdDashboardPage() {
                 <>
                   <div className="space-y-2">
                     {inactive.inactive.map(c => (
-                      <div key={c.user_id} className="flex items-center justify-between border-b border-gray-800/60 pb-2">
+                      <div key={c.user_id} className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
                         <div>
                           <div className="text-sm">{c.name}</div>
-                          <div className="text-xs text-gray-500">{c.email} · {c.role}</div>
+                          <div className="text-xs" style={{ color: 'var(--text3)' }}>{c.email} · {c.role}</div>
                         </div>
                         <span className={`text-xs px-2 py-1 rounded ${c.never_active ? 'bg-red-400/10 text-red-400' : 'bg-gold/10 text-gold'}`}>
                           {c.never_active ? 'Never used' : `${c.days_inactive}d inactive`}
@@ -137,7 +137,7 @@ export default function AdDashboardPage() {
                       </div>
                     ))}
                   </div>
-                  <p className="text-xs text-gray-600 mt-3">
+                  <p className="text-xs mt-3" style={{ color: 'var(--text3)' }}>
                     {inactive.inactive_count} of {inactive.total_coaches} coaches flagged. Activity counts a login or an analysis run.
                   </p>
                 </>
@@ -146,38 +146,38 @@ export default function AdDashboardPage() {
           )}
 
           {loading || !usage ? (
-            <p className="text-gray-400">Loading…</p>
+            <p style={{ color: 'var(--text2)' }}>Loading…</p>
           ) : (
             <>
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <div className="card">
-                  <div className="text-sm text-gray-400">Total runs (this month)</div>
+                  <div className="text-sm" style={{ color: 'var(--text2)' }}>Total runs (this month)</div>
                   <div className="text-3xl font-bold">{usage.total_runs}</div>
                 </div>
                 <div className="card">
-                  <div className="text-sm text-gray-400 mb-1">By sport</div>
-                  {Object.entries(usage.by_sport).map(([s, n]) => <div key={s} className="text-sm flex justify-between"><span className="text-gray-300 capitalize">{s}</span><span className="font-mono">{n}</span></div>)}
-                  {Object.keys(usage.by_sport).length === 0 && <div className="text-sm text-gray-600">—</div>}
+                  <div className="text-sm mb-1" style={{ color: 'var(--text2)' }}>By sport</div>
+                  {Object.entries(usage.by_sport).map(([s, n]) => <div key={s} className="text-sm flex justify-between"><span className="capitalize" style={{ color: 'var(--text2)' }}>{s}</span><span className="font-mono">{n}</span></div>)}
+                  {Object.keys(usage.by_sport).length === 0 && <div className="text-sm" style={{ color: 'var(--text3)' }}>—</div>}
                 </div>
                 <div className="card">
-                  <div className="text-sm text-gray-400 mb-1">By type</div>
-                  {Object.entries(usage.by_type).map(([t, n]) => <div key={t} className="text-sm flex justify-between"><span className="text-gray-300">{t}</span><span className="font-mono">{n}</span></div>)}
-                  {Object.keys(usage.by_type).length === 0 && <div className="text-sm text-gray-600">—</div>}
+                  <div className="text-sm mb-1" style={{ color: 'var(--text2)' }}>By type</div>
+                  {Object.entries(usage.by_type).map(([t, n]) => <div key={t} className="text-sm flex justify-between"><span style={{ color: 'var(--text2)' }}>{t}</span><span className="font-mono">{n}</span></div>)}
+                  {Object.keys(usage.by_type).length === 0 && <div className="text-sm" style={{ color: 'var(--text3)' }}>—</div>}
                 </div>
               </div>
 
               <div className="card">
                 <table className="w-full text-sm">
-                  <thead><tr className="text-left text-gray-400 border-b border-gray-800">
+                  <thead><tr className="text-left border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                     <th className="py-2">Coach</th><th className="py-2">Role</th><th className="py-2 text-center">This month</th><th className="py-2 text-center">Monthly limit</th><th className="py-2 text-center">Remaining</th><th></th>
                   </tr></thead>
                   <tbody>
                     {usage.coaches.map(c => {
                       const editing = c.user_id in limitEdits
                       return (
-                        <tr key={c.user_id} className="border-b border-gray-800/60">
-                          <td className="py-2"><div>{c.name}</div><div className="text-xs text-gray-500">{c.email}</div></td>
-                          <td className="py-2 text-gray-400">{c.role}</td>
+                        <tr key={c.user_id} className="border-b" style={{ borderColor: 'var(--border)' }}>
+                          <td className="py-2"><div>{c.name}</div><div className="text-xs" style={{ color: 'var(--text3)' }}>{c.email}</div></td>
+                          <td className="py-2" style={{ color: 'var(--text2)' }}>{c.role}</td>
                           <td className="py-2 text-center font-mono">{c.runs_this_month}</td>
                           <td className="py-2 text-center">
                             <input type="number" min={0} className="input py-1 w-24 text-center text-xs mx-auto"
@@ -190,10 +190,10 @@ export default function AdDashboardPage() {
                         </tr>
                       )
                     })}
-                    {usage.coaches.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-gray-500">No coaches yet.</td></tr>}
+                    {usage.coaches.length === 0 && <tr><td colSpan={6} className="py-6 text-center" style={{ color: 'var(--text3)' }}>No coaches yet.</td></tr>}
                   </tbody>
                 </table>
-                <p className="text-xs text-gray-600 mt-3">Set a monthly limit to cap a coach&apos;s analyses. 0 or blank = unlimited.</p>
+                <p className="text-xs mt-3" style={{ color: 'var(--text3)' }}>Set a monthly limit to cap a coach&apos;s analyses. 0 or blank = unlimited.</p>
               </div>
             </>
           )}

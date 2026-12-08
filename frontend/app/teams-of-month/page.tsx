@@ -48,7 +48,7 @@ export default function TeamsOfMonthPage() {
           {showForm && (
             <form onSubmit={submit} className="card mb-6 space-y-4">
               <h3 className="font-semibold">Nominate a Team</h3>
-              {error && <div className="text-red-400 text-sm bg-red-400/10 rounded p-3">{error}</div>}
+              {error && <div className="text-sm rounded p-3" style={{ color: 'var(--error)', background: 'var(--error-bg)' }}>{error}</div>}
               <div className="grid grid-cols-2 gap-4">
                 <div><label className="label">Your Name</label><input className="input" value={form.submitter_name} onChange={set('submitter_name')} required /></div>
                 <div><label className="label">Your Email</label><input type="email" className="input" value={form.submitter_email} onChange={set('submitter_email')} required /></div>
@@ -74,14 +74,14 @@ export default function TeamsOfMonthPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="font-semibold">{s.team_name}</div>
-                    <div className="text-sm text-gray-400 mt-1">{s.sport?.replace(/_/g,' ')} · {s.school_or_org} · {s.month_year}</div>
-                    <div className="text-sm text-gray-300 mt-2">{s.achievement}</div>
+                    <div className="text-sm mt-1" style={{ color: 'var(--text2)' }}>{s.sport?.replace(/_/g,' ')} · {s.school_or_org} · {s.month_year}</div>
+                    <div className="text-sm mt-2" style={{ color: 'var(--text2)' }}>{s.achievement}</div>
                   </div>
-                  <div className={`text-xs px-2 py-1 rounded ${s.status === 'featured' ? 'bg-yellow-400/20 text-yellow-400' : s.status === 'approved' ? 'bg-green-400/20 text-green-400' : 'bg-gray-700 text-gray-400'}`}>{s.status}</div>
+                  <div className={`text-xs px-2 py-1 rounded ${s.status === 'featured' ? 'bg-yellow-400/20 text-yellow-400' : s.status === 'approved' ? 'bg-green-400/20 text-green-400' : ''}`} style={s.status === 'featured' || s.status === 'approved' ? undefined : { background: 'var(--bg3)', color: 'var(--text2)' }}>{s.status}</div>
                 </div>
               </div>
             ))}
-            {submissions.length === 0 && !showForm && <div className="text-center text-gray-500 py-12">No nominations yet this month. Be the first to nominate!</div>}
+            {submissions.length === 0 && !showForm && <div className="text-center py-12" style={{ color: 'var(--text3)' }}>No nominations yet this month. Be the first to nominate!</div>}
           </div>
         </div>
       </main>

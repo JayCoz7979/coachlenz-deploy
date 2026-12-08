@@ -71,13 +71,13 @@ export default function ReportsPage() {
                     {deletingId === r.id ? '…' : 'Yes'}
                   </button>
                   <button onClick={(e) => { stop(e); setConfirmId(null) }}
-                    style={{ background: 'transparent', color: '#7a7a6e', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 6, padding: '3px 10px', fontSize: 12, cursor: 'pointer' }}>
+                    style={{ background: 'transparent', color: 'var(--text3)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 10px', fontSize: 12, cursor: 'pointer' }}>
                     No
                   </button>
                 </span>
               ) : (
                 <button onClick={(e) => { stop(e); setConfirmId(r.id) }} title="Delete report"
-                  style={{ background: 'transparent', border: 'none', color: '#7a7a6e', cursor: 'pointer', padding: 4, marginLeft: 4, display: 'inline-flex' }}>
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text3)', cursor: 'pointer', padding: 4, marginLeft: 4, display: 'inline-flex' }}>
                   <Trash2 size={15} />
                 </button>
               )}
