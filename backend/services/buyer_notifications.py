@@ -68,7 +68,7 @@ def _founder_from() -> str:
 
 def live_tracker_url() -> str:
     base = (settings.LEAD_CONFIRM_BASE_URL or "https://app.coachlenz.com").rstrip("/")
-    return f"{base}/live-tracker"
+    return f"{base}/live"
 
 
 def _first_name(first_name: Optional[str]) -> str:

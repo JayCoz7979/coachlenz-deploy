@@ -216,7 +216,7 @@ def test_email1_payload_template_vs_builtin(monkeypatch):
     p2 = bn._email1_payload("coach@example.com", "Jordan")
     assert p2["template"] == "tmpl_123"
     assert p2["variables"]["USER_FIRST_NAME"] == "Jordan"
-    assert p2["variables"]["LIVE_TRACKER_URL"].endswith("/live-tracker")
+    assert p2["variables"]["LIVE_TRACKER_URL"].endswith("/live")
     assert "html" not in p2
 
 
