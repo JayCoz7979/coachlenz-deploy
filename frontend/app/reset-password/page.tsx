@@ -38,32 +38,32 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <img src="/coachlenz-logo.png" alt="CoachLenz" className="mx-auto h-auto" style={{ maxWidth: 280 }} />
-          <p className="text-gray-400 mt-2">Choose a new password</p>
+          <p className="mt-2" style={{ color: 'var(--text2)' }}>Choose a new password</p>
         </div>
         {done ? (
           <div className="card space-y-4 text-center">
             <div className="text-brand-400 text-lg font-semibold">Password reset</div>
-            <p className="text-gray-400 text-sm">You can now sign in with your new password. Redirecting…</p>
+            <p className="text-sm" style={{ color: 'var(--text2)' }}>You can now sign in with your new password. Redirecting…</p>
             <Link href="/login" className="btn-primary w-full inline-block">Sign In</Link>
           </div>
         ) : !token ? (
           <div className="card space-y-4 text-center">
-            <div className="text-red-400 text-sm bg-red-400/10 rounded p-3">
+            <div className="text-sm rounded p-3" style={{ color: 'var(--error)', background: 'var(--error-bg)' }}>
               This reset link is missing its token. Request a new one.
             </div>
             <Link href="/forgot-password" className="btn-primary w-full inline-block">Request New Link</Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="card space-y-4">
-            {error && <div className="text-red-400 text-sm bg-red-400/10 rounded p-3">{error}</div>}
+            {error && <div className="text-sm rounded p-3" style={{ color: 'var(--error)', background: 'var(--error-bg)' }}>{error}</div>}
             <div>
               <label className="label">New Password</label>
               <input type="password" className="input" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
-              <p className="text-xs text-gray-500 mt-1">At least 8 characters.</p>
+              <p className="text-xs mt-1" style={{ color: 'var(--text3)' }}>At least 8 characters.</p>
             </div>
             <div>
               <label className="label">Confirm New Password</label>
@@ -72,12 +72,12 @@ export default function ResetPasswordPage() {
             <button type="submit" disabled={loading} className="btn-primary w-full">
               {loading ? 'Resetting...' : 'Reset Password'}
             </button>
-            <p className="text-center text-sm text-gray-400">
+            <p className="text-center text-sm" style={{ color: 'var(--text2)' }}>
               <Link href="/login" className="text-brand-400 hover:underline">Back to Sign In</Link>
             </p>
           </form>
         )}
-        <p className="text-center text-xs text-gray-600 mt-6">
+        <p className="text-center text-xs mt-6" style={{ color: 'var(--text3)' }}>
           Powered by <a href="https://cosbyaisolutions.com" className="text-brand-500 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
         </p>
       </div>

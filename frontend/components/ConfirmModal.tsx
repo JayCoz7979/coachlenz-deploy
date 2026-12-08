@@ -24,13 +24,13 @@ export default function ConfirmModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
          role="dialog" aria-modal="true" onClick={onCancel}>
-      <div className="bg-gray-900 border border-gray-700 rounded-xl p-6 max-w-md w-full shadow-2xl"
+      <div className="border rounded-xl p-6 max-w-md w-full shadow-2xl" style={{ background: 'var(--bg2)', borderColor: 'var(--border)' }}
            onClick={e => e.stopPropagation()}>
         <div className="flex items-start gap-3 mb-2">
-          {danger && <AlertTriangle className="text-red-400 shrink-0 mt-0.5" size={22} />}
+          {danger && <AlertTriangle className="shrink-0 mt-0.5" size={22} style={{ color: 'var(--error)' }} />}
           <h3 className="text-lg font-semibold">{title}</h3>
         </div>
-        <p className="text-sm text-gray-400 mb-6 whitespace-pre-line">{message}</p>
+        <p className="text-sm mb-6 whitespace-pre-line" style={{ color: 'var(--text2)' }}>{message}</p>
         <div className="flex justify-end gap-2">
           <button onClick={onCancel} disabled={busy} className="btn-secondary disabled:opacity-50">{cancelLabel}</button>
           <button onClick={onConfirm} disabled={busy}
