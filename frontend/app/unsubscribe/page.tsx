@@ -25,20 +25,20 @@ export default function UnsubscribePage() {
         {state === 'working' && (
           <>
             <h1 className="text-xl font-bold">One moment</h1>
-            <p className="text-gray-400">Updating your email preferences.</p>
+            <p style={{ color: 'var(--text2)' }}>Updating your email preferences.</p>
           </>
         )}
         {state === 'done' && (
           <>
             <h1 className="text-xl font-bold">You&apos;re unsubscribed</h1>
-            <p className="text-gray-400">You won&apos;t get CoachLenz marketing emails anymore. Account and film-report emails still come through, since those are part of using CoachLenz.</p>
+            <p style={{ color: 'var(--text2)' }}>You won&apos;t get CoachLenz marketing emails anymore. Account and film-report emails still come through, since those are part of using CoachLenz.</p>
             <p className="text-sm"><Link href="/login" className="text-brand-400 hover:underline">Back to CoachLenz</Link></p>
           </>
         )}
         {state === 'missing' && (
           <>
             <h1 className="text-xl font-bold">Link incomplete</h1>
-            <p className="text-gray-400">This unsubscribe link is missing its code. Open the link straight from the email, or contact support and we&apos;ll take care of it.</p>
+            <p style={{ color: 'var(--text2)' }}>This unsubscribe link is missing its code. Open the link straight from the email, or contact support and we&apos;ll take care of it.</p>
             <p className="text-sm"><Link href="/login" className="text-brand-400 hover:underline">Back to CoachLenz</Link></p>
           </>
         )}

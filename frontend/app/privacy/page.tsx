@@ -8,11 +8,11 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-gray-950 px-8 py-16 max-w-3xl mx-auto">
+    <div className="min-h-screen px-8 py-16 max-w-3xl mx-auto" style={{ background: 'var(--bg)' }}>
       <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-      <p className="text-sm text-gray-500 mb-8">Last updated: November 10, 2026</p>
+      <p className="text-sm mb-8" style={{ color: 'var(--text3)' }}>Last updated: November 10, 2026</p>
 
-      <div className="space-y-6 text-gray-300 leading-relaxed">
+      <div className="space-y-6 leading-relaxed" style={{ color: 'var(--text2)' }}>
         <p>
           This policy explains what CoachLenz collects, how we use it, and your rights. CoachLenz is
           an AI sports-film analysis service provided by Cosby AI Solutions LLC
@@ -20,32 +20,32 @@ export default function PrivacyPage() {
           and athletic programs. Contact us at <a href="mailto:privacy@coachlenz.com" className="text-brand-400 hover:underline">privacy@coachlenz.com</a>.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">1. Information we collect</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>1. Information we collect</h2>
         <p>
-          <strong className="text-gray-100">Account information:</strong> your name, email,
+          <strong style={{ color: 'var(--text)' }}>Account information:</strong> your name, email,
           organization, and role. Your password is stored only as a secure hash. Email is how we
           verify your account.
         </p>
         <p>
-          <strong className="text-gray-100">Film and content you upload:</strong> game and practice
+          <strong style={{ color: 'var(--text)' }}>Film and content you upload:</strong> game and practice
           video, and any titles, tags, notes, rosters, and statistics you add.
         </p>
         <p>
-          <strong className="text-gray-100">Analysis output:</strong> the play breakdowns,
+          <strong style={{ color: 'var(--text)' }}>Analysis output:</strong> the play breakdowns,
           tendencies, reports, and grades our system produces from your film.
         </p>
         <p>
-          <strong className="text-gray-100">Usage and telemetry:</strong> log data, device and
+          <strong style={{ color: 'var(--text)' }}>Usage and telemetry:</strong> log data, device and
           browser information, and feature usage, used to operate and improve the service and to
           detect abuse.
         </p>
         <p>
-          <strong className="text-gray-100">Payment information:</strong> processed by Stripe. We
+          <strong style={{ color: 'var(--text)' }}>Payment information:</strong> processed by Stripe. We
           never store your full card number. We keep only your subscription status and Stripe
           identifiers.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">2. How we use film and student-athlete data</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>2. How we use film and student-athlete data</h2>
         <p>
           Film and its analysis are used only to provide the service you requested. We do not use
           your film or student-athlete data to train AI models without your separate, explicit
@@ -53,7 +53,7 @@ export default function PrivacyPage() {
           API by default. We do not sell student data, and we do not use it for advertising.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">3. EAGLE-EYE is not facial recognition</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>3. EAGLE-EYE is not facial recognition</h2>
         <p>
           EAGLE-EYE groups plays by jersey number and general appearance, confirmed by a coach. It
           does not create faceprints and does not capture biometric identifiers as defined under the
@@ -62,7 +62,7 @@ export default function PrivacyPage() {
           (RCW 19.375). See our <a href="/terms" className="text-brand-400 hover:underline">Terms of Service</a> for details.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">4. Children&rsquo;s privacy (COPPA)</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>4. Children&rsquo;s privacy (COPPA)</h2>
         <p>
           When the service is used through a school or program, the coach or institution provides the
           consent required for students under 13, as the school&rsquo;s agent under COPPA&rsquo;s
@@ -73,7 +73,7 @@ export default function PrivacyPage() {
           we respond within 14 days.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">5. Data retention and deletion</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>5. Data retention and deletion</h2>
         <p>
           We keep your content while your account is active. On account closure or your written
           request, we delete your content, including backups, within 30 days. You can request access
@@ -83,7 +83,7 @@ export default function PrivacyPage() {
           Schools under a contract may have retention terms set in their Data Privacy Agreement.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">6. Security</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>6. Security</h2>
         <p>
           We use TLS in transit, and film is encrypted at rest in Cloudflare R2 (AES-256). Sensitive
           stored fields are additionally encrypted (Fernet, AES-128-CBC with HMAC). Film is served
@@ -94,27 +94,27 @@ export default function PrivacyPage() {
           parties as required by law.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">7. Sub-processors</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>7. Sub-processors</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-gray-400 border-b border-gray-800">
+              <tr className="text-left border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                 <th className="py-2 pr-4 font-semibold">Sub-processor</th>
                 <th className="py-2 pr-4 font-semibold">Purpose</th>
               </tr>
             </thead>
-            <tbody className="text-gray-300">
-              <tr className="border-b border-gray-800/60"><td className="py-2 pr-4">Railway</td><td className="py-2 pr-4">Application and database hosting (PostgreSQL)</td></tr>
-              <tr className="border-b border-gray-800/60"><td className="py-2 pr-4">Cloudflare R2</td><td className="py-2 pr-4">Film storage and delivery</td></tr>
-              <tr className="border-b border-gray-800/60"><td className="py-2 pr-4">Anthropic</td><td className="py-2 pr-4">AI film analysis</td></tr>
-              <tr className="border-b border-gray-800/60"><td className="py-2 pr-4">Stripe</td><td className="py-2 pr-4">Payment processing (no full card number)</td></tr>
-              <tr className="border-b border-gray-800/60"><td className="py-2 pr-4">Resend</td><td className="py-2 pr-4">Transactional email</td></tr>
+            <tbody style={{ color: 'var(--text2)' }}>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}><td className="py-2 pr-4">Railway</td><td className="py-2 pr-4">Application and database hosting (PostgreSQL)</td></tr>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}><td className="py-2 pr-4">Cloudflare R2</td><td className="py-2 pr-4">Film storage and delivery</td></tr>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}><td className="py-2 pr-4">Anthropic</td><td className="py-2 pr-4">AI film analysis</td></tr>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}><td className="py-2 pr-4">Stripe</td><td className="py-2 pr-4">Payment processing (no full card number)</td></tr>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}><td className="py-2 pr-4">Resend</td><td className="py-2 pr-4">Transactional email</td></tr>
               <tr><td className="py-2 pr-4">Sentry</td><td className="py-2 pr-4">Error monitoring (no student data in logs)</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">8. Your choices and rights</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>8. Your choices and rights</h2>
         <p>
           Where applicable law (including the EU and UK GDPR) grants them, you have rights to access,
           correct, delete, and port your personal data, and to object to or restrict certain
@@ -124,7 +124,7 @@ export default function PrivacyPage() {
           To exercise any right, contact <a href="mailto:privacy@coachlenz.com" className="text-brand-400 hover:underline">privacy@coachlenz.com</a>.
         </p>
 
-        <h2 className="text-xl font-semibold text-gray-100 pt-2">9. Changes and contact</h2>
+        <h2 className="text-xl font-semibold pt-2" style={{ color: 'var(--text)' }}>9. Changes and contact</h2>
         <p>
           We will post changes here and update the date above. When a change is material, we will ask
           you to re-accept before you continue using CoachLenz. Questions:{' '}
@@ -133,7 +133,7 @@ export default function PrivacyPage() {
         </p>
       </div>
 
-      <footer className="mt-16 text-sm text-gray-600">
+      <footer className="mt-16 text-sm" style={{ color: 'var(--text3)' }}>
         Powered by <a href="https://cosbyaisolutions.com" className="text-brand-400 hover:underline">Cosby AI Solutions</a>
       </footer>
     </div>
