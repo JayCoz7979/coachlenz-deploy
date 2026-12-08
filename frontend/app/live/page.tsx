@@ -187,7 +187,7 @@ export default function LiveSetupPage() {
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Live Tracker</h1>
         </div>
         <p style={{ color: 'var(--text3)', fontSize: 13, marginBottom: 18 }}>
-          Chart every play from the sideline. Generate a halftime breakdown in one tap.
+          Chart every play from the sideline. Get a Halftime Sheet at the break.
         </p>
 
         {error && <div style={{ background: 'var(--redl)', color: 'var(--red)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>{error}</div>}
