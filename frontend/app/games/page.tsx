@@ -102,7 +102,7 @@ export default function GamesPage() {
                   title="Delete film"
                   aria-label="Delete film"
                   onClick={e => { e.stopPropagation(); setErr(''); setConfirmId(g.id) }}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a6e', padding: 6, flexShrink: 0, fontSize: 16, lineHeight: 1 }}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text3)', padding: 6, flexShrink: 0, fontSize: 16, lineHeight: 1 }}
                 >
                   🗑
                 </button>

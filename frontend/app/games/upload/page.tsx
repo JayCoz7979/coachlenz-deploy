@@ -268,20 +268,22 @@ function UploadPageInner() {
       <main className="flex-1 overflow-y-auto p-8">
         <div className="max-w-2xl mx-auto">
           <div className="flex items-center gap-3 mb-6">
-            <button onClick={() => router.back()} className="text-gray-400 hover:text-gray-200 text-sm">← Back</button>
+            <button onClick={() => router.back()} className="text-sm" style={{ color: 'var(--text2)' }}>← Back</button>
             <h2 className="text-2xl font-bold">Add Game Film</h2>
           </div>
 
-          <div className="flex gap-1 mb-6 bg-gray-800 rounded-lg p-1">
+          <div className="flex gap-1 mb-6 rounded-lg p-1" style={{ background: 'var(--bg3)' }}>
             <button
               onClick={() => { setTab('upload'); setError('') }}
-              className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${tab === 'upload' ? 'bg-brand-500 text-white' : 'text-gray-400 hover:text-gray-200'}`}
+              className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${tab === 'upload' ? 'bg-brand-500 text-white' : ''}`}
+              style={{ color: tab === 'upload' ? undefined : 'var(--text2)' }}
             >
               Upload File
             </button>
             <button
               onClick={() => { setTab('url'); setError('') }}
-              className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${tab === 'url' ? 'bg-brand-500 text-white' : 'text-gray-400 hover:text-gray-200'}`}
+              className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${tab === 'url' ? 'bg-brand-500 text-white' : ''}`}
+              style={{ color: tab === 'url' ? undefined : 'var(--text2)' }}
             >
               Import from URL
             </button>
@@ -291,8 +293,8 @@ function UploadPageInner() {
             {consent && (
               <div className="border border-brand-500/40 rounded-lg p-4 bg-brand-500/5 space-y-3">
                 <h3 className="font-semibold text-sm text-brand-300">Confirm student-data consent</h3>
-                <p className="text-xs text-gray-300">{consent.attestation}</p>
-                <p className="text-xs text-gray-500">Game film contains minors' images and the AI reads jersey numbers, so we require this one-time confirmation before any film is imported or analyzed.</p>
+                <p className="text-xs" style={{ color: 'var(--text2)' }}>{consent.attestation}</p>
+                <p className="text-xs" style={{ color: 'var(--text3)' }}>Game film contains minors' images and the AI reads jersey numbers, so we require this one-time confirmation before any film is imported or analyzed.</p>
                 <div className="flex gap-2">
                   <button type="button" onClick={attestConsent} className="btn-primary" style={{ fontSize: 12, height: 34 }}>I confirm &amp; continue</button>
                   <button type="button" onClick={() => setConsent(null)} className="btn-secondary" style={{ fontSize: 12, height: 34 }}>Cancel</button>
@@ -302,28 +304,28 @@ function UploadPageInner() {
             {error && tab === 'url' && hudlDirect && (
               <div className="text-sm bg-yellow-400/10 border border-yellow-400/30 rounded-lg p-3 space-y-1">
                 <p className="text-yellow-300 font-medium">That Hudl download link didn't import.</p>
-                <p className="text-gray-300">Hudl download links expire quickly. Go back to the email or Hudl, generate a <span className="text-yellow-200">fresh download link</span>, and paste it again right away — no Hudl account needed.</p>
-                <p className="text-gray-400">Still stuck? Click the download in Hudl to save the video file, then use the <span className="text-gray-200">Upload File</span> tab.</p>
-                <p className="text-xs text-gray-500 mt-1">Details: {error}</p>
+                <p style={{ color: 'var(--text2)' }}>Hudl download links expire quickly. Go back to the email or Hudl, generate a <span className="text-yellow-200">fresh download link</span>, and paste it again right away — no Hudl account needed.</p>
+                <p style={{ color: 'var(--text2)' }}>Still stuck? Click the download in Hudl to save the video file, then use the <span style={{ color: 'var(--text)' }}>Upload File</span> tab.</p>
+                <p className="text-xs mt-1" style={{ color: 'var(--text3)' }}>Details: {error}</p>
               </div>
             )}
             {error && tab === 'url' && !hudlDirect && /hudl|nfhs|capture/i.test(error + ' ' + videoUrl) && (
               <div className="text-sm bg-yellow-400/10 border border-yellow-400/30 rounded-lg p-3 space-y-1">
                 <p className="text-yellow-300 font-medium">We couldn't pull that film automatically.</p>
-                <p className="text-gray-300">Public/shared links import directly, but this one looks like <span className="text-yellow-200">private or subscription film</span> that requires a login. Your login on your own device doesn't carry over to our server.</p>
-                <p className="text-gray-400">Fixes: connect your {/nfhsnetwork/i.test(videoUrl) ? 'NFHS Network' : 'Hudl'} login (contact your CoachLenz admin), or download the film from the source and use the <span className="text-gray-200">Upload File</span> tab — that always works.</p>
-                <p className="text-xs text-gray-500 mt-1">Details: {error}</p>
+                <p style={{ color: 'var(--text2)' }}>Public/shared links import directly, but this one looks like <span className="text-yellow-200">private or subscription film</span> that requires a login. Your login on your own device doesn't carry over to our server.</p>
+                <p style={{ color: 'var(--text2)' }}>Fixes: connect your {/nfhsnetwork/i.test(videoUrl) ? 'NFHS Network' : 'Hudl'} login (contact your CoachLenz admin), or download the film from the source and use the <span style={{ color: 'var(--text)' }}>Upload File</span> tab — that always works.</p>
+                <p className="text-xs mt-1" style={{ color: 'var(--text3)' }}>Details: {error}</p>
               </div>
             )}
             {error && tab === 'url' && !/hudl|nfhs|capture/i.test(error + ' ' + videoUrl) && (
               <div className="text-sm bg-yellow-400/10 border border-yellow-400/30 rounded-lg p-3 space-y-1">
                 <p className="text-yellow-300 font-medium">We couldn't import from that link.</p>
-                <p className="text-gray-300">This is almost always the link itself — not CoachLenz. The most common cause is an <span className="text-yellow-200">expired or broken link</span>.</p>
-                <p className="text-gray-400">Please go back to the source (e.g. Hudl → Share), copy a <span className="text-gray-200">fresh link</span>, and paste it again.</p>
-                <p className="text-xs text-gray-500 mt-1">Details: {error}</p>
+                <p style={{ color: 'var(--text2)' }}>This is almost always the link itself — not CoachLenz. The most common cause is an <span className="text-yellow-200">expired or broken link</span>.</p>
+                <p style={{ color: 'var(--text2)' }}>Please go back to the source (e.g. Hudl → Share), copy a <span style={{ color: 'var(--text)' }}>fresh link</span>, and paste it again.</p>
+                <p className="text-xs mt-1" style={{ color: 'var(--text3)' }}>Details: {error}</p>
               </div>
             )}
-            {error && tab !== 'url' && <div className="text-red-400 text-sm bg-red-400/10 rounded p-3">{error}</div>}
+            {error && tab !== 'url' && <div className="text-sm rounded p-3" style={{ color: 'var(--error)', background: 'var(--error-bg)' }}>{error}</div>}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2">
@@ -360,7 +362,7 @@ function UploadPageInner() {
                 <input className="input" value={form.opponent_jersey} onChange={set('opponent_jersey')} placeholder="e.g. white jerseys" />
               </div>
             </div>
-            <p className="text-xs" style={{ color: '#7a7a6e', marginTop: -4, marginBottom: 8 }}>
+            <p className="text-xs" style={{ color: 'var(--text3)', marginTop: -4, marginBottom: 8 }}>
               Type each team's jersey color so the AI knows which team to break down. Ten seconds, and your report is about the right team. Strongly recommended.
             </p>
 
@@ -369,12 +371,12 @@ function UploadPageInner() {
                 <div>
                   <label className="label">Game Film (Video File)</label>
                   <input type="file" accept="video/*" className="input" onChange={e => setFile(e.target.files?.[0] || null)} required />
-                  <p className="text-xs text-gray-500 mt-1">Max 20GB. MP4, MOV, AVI supported.</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--text3)' }}>Max 20GB. MP4, MOV, AVI supported.</p>
                 </div>
                 {uploading && (
                   <div>
                     <div className="flex justify-between text-sm mb-1"><span>Uploading...</span><span>{progress}%</span></div>
-                    <div className="w-full bg-gray-700 rounded-full h-2">
+                    <div className="w-full rounded-full h-2" style={{ background: 'var(--bg3)' }}>
                       <div className="bg-brand-500 h-2 rounded-full transition-all" style={{ width: `${progress}%` }} />
                     </div>
                   </div>
@@ -403,14 +405,14 @@ function UploadPageInner() {
                   )}
                   {/* Authoritative, server-driven badge — matches exactly what the worker will do. */}
                   {linkCheck?.status === 'no_login' && (
-                    <div className="mt-2 text-xs bg-green-500/10 border border-green-500/30 rounded-lg p-2.5 text-gray-300">
+                    <div className="mt-2 text-xs bg-green-500/10 border border-green-500/30 rounded-lg p-2.5" style={{ color: 'var(--text2)' }}>
                       <span className="text-green-400 font-medium">
                         {linkCheck.hudl_direct ? 'Hudl download link — no Hudl account needed.' : 'No account needed.'}
                       </span> {linkCheck.message}
                     </div>
                   )}
                   {linkCheck?.status === 'public_ok' && (
-                    <div className="mt-2 text-xs bg-green-500/10 border border-green-500/30 rounded-lg p-2.5 text-gray-300">
+                    <div className="mt-2 text-xs bg-green-500/10 border border-green-500/30 rounded-lg p-2.5" style={{ color: 'var(--text2)' }}>
                       <span className="text-green-400 font-medium">{linkCheck.label} link detected.</span> {linkCheck.message}
                       {linkCheck.source_type === 'hudl' && (
                         <> <a href="/settings/connections" className="text-green-400 underline">Connect your Hudl account</a> to import private team film in one click.</>
@@ -424,23 +426,23 @@ function UploadPageInner() {
                   )}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {['YouTube', 'Hudl', 'Vimeo', 'Google Drive', 'Dropbox', 'Facebook'].map(s => (
-                      <span key={s} className="text-xs bg-gray-700 text-gray-400 px-2 py-0.5 rounded">{s}</span>
+                      <span key={s} className="text-xs px-2 py-0.5 rounded" style={{ background: 'var(--bg3)', color: 'var(--text2)' }}>{s}</span>
                     ))}
                   </div>
 
                   {/* Source guidance */}
-                  <div className="mt-3 text-xs text-gray-400 bg-gray-800/60 border border-gray-700 rounded-lg p-3 space-y-1.5">
-                    <p><span className="text-gray-300 font-medium">Hudl:</span> Paste a Hudl share/watch link and we'll capture and import it automatically. Private team film: download from your Hudl coach account and use Upload File.</p>
-                    <p><span className="text-gray-300 font-medium">Vimeo, Google Drive, Dropbox, direct video links:</span> paste the link and we'll import it.</p>
-                    <p><span className="text-gray-300 font-medium">Tip:</span> Once imported, the film is copied into your CoachLenz library permanently — it stays yours even if the original link later changes.</p>
+                  <div className="mt-3 text-xs border rounded-lg p-3 space-y-1.5" style={{ color: 'var(--text2)', background: 'var(--bg3)', borderColor: 'var(--border)' }}>
+                    <p><span className="font-medium" style={{ color: 'var(--text)' }}>Hudl:</span> Paste a Hudl share/watch link and we'll capture and import it automatically. Private team film: download from your Hudl coach account and use Upload File.</p>
+                    <p><span className="font-medium" style={{ color: 'var(--text)' }}>Vimeo, Google Drive, Dropbox, direct video links:</span> paste the link and we'll import it.</p>
+                    <p><span className="font-medium" style={{ color: 'var(--text)' }}>Tip:</span> Once imported, the film is copied into your CoachLenz library permanently — it stays yours even if the original link later changes.</p>
                   </div>
 
                   {/* No-account escape hatch — three ways in without your own Hudl login */}
                   <div className="mt-3 text-xs bg-brand-500/5 border border-brand-500/30 rounded-lg p-3 space-y-1.5">
                     <p className="text-brand-300 font-medium">No Hudl account? Three ways to get your film in:</p>
-                    <p><span className="text-gray-200">1. Hudl "Download" link.</span> In Hudl, open the video → <span className="text-gray-200">Download</span>. Hudl emails you a download link — paste that here. It carries the file itself, so it imports with no login.</p>
-                    <p><span className="text-gray-200">2. Upload the file.</span> Save the video to your phone or computer, then use the <span className="text-gray-200">Upload File</span> tab. Always works, any source.</p>
-                    <p><span className="text-gray-200">3. Free hosts.</span> Put the film on Google Drive, Dropbox, YouTube (unlisted), or Vimeo, set sharing to "anyone with the link," and paste that link — no Hudl required.</p>
+                    <p><span style={{ color: 'var(--text)' }}>1. Hudl "Download" link.</span> In Hudl, open the video → <span style={{ color: 'var(--text)' }}>Download</span>. Hudl emails you a download link — paste that here. It carries the file itself, so it imports with no login.</p>
+                    <p><span style={{ color: 'var(--text)' }}>2. Upload the file.</span> Save the video to your phone or computer, then use the <span style={{ color: 'var(--text)' }}>Upload File</span> tab. Always works, any source.</p>
+                    <p><span style={{ color: 'var(--text)' }}>3. Free hosts.</span> Put the film on Google Drive, Dropbox, YouTube (unlisted), or Vimeo, set sharing to "anyone with the link," and paste that link — no Hudl required.</p>
                   </div>
                 </div>
 
@@ -450,14 +452,14 @@ function UploadPageInner() {
                       <div className="w-4 h-4 border-2 border-brand-400 border-t-transparent rounded-full animate-spin" />
                       <span className="text-sm text-brand-300">{importStatus}</span>
                     </div>
-                    <p className="text-xs text-gray-500 mt-2">You can leave this page — the import continues in the background.</p>
+                    <p className="text-xs mt-2" style={{ color: 'var(--text3)' }}>You can leave this page — the import continues in the background.</p>
                   </div>
                 )}
 
                 {importStalled && (
                   <div className="bg-yellow-400/10 border border-yellow-400/30 rounded-lg p-4">
                     <p className="text-sm text-yellow-200 font-medium">This is taking longer than usual.</p>
-                    <p className="text-xs text-gray-300 mt-1">Your import is still running in the background. It will appear in your Film Library when it&apos;s ready — you don&apos;t need to wait on this page.</p>
+                    <p className="text-xs mt-1" style={{ color: 'var(--text2)' }}>Your import is still running in the background. It will appear in your Film Library when it&apos;s ready — you don&apos;t need to wait on this page.</p>
                     <button type="button" onClick={() => router.push('/games')} className="btn-secondary mt-3" style={{ fontSize: 12 }}>
                       Go to Film Library
                     </button>

@@ -28,7 +28,7 @@ type CrmView = {
 type Tab = 'contacts' | 'buyers' | 'referrals' | 'influencers'
 
 const WELCOME_LABEL = { sent: 'Sent', failed: 'Failed', not_sent: 'Not sent yet' } as const
-const WELCOME_STYLE = { sent: 'text-brand-400', failed: 'text-red-400', not_sent: 'text-gray-400' } as const
+const WELCOME_STYLE = { sent: 'text-brand-400', failed: 'text-red-400', not_sent: 'text-[var(--text3)]' } as const
 const UNAVAILABLE_TEXT: Record<string, string> = {
   not_configured: 'The CRM feed is not connected to this app yet.',
   rejected_or_not_deployed: 'The CRM site did not accept the feed request (the feed is not live there yet, or the key does not match).',
@@ -45,15 +45,15 @@ function cell(v: unknown): string {
 }
 
 function Empty({ cols, text }: { cols: number; text: string }) {
-  return <tr><td colSpan={cols} className="py-6 text-center text-gray-500">{text}</td></tr>
+  return <tr><td colSpan={cols} className="py-6 text-center" style={{ color: 'var(--text3)' }}>{text}</td></tr>
 }
 
 function GenericTable({ rows, cols, empty }: { rows: Record<string, any>[]; cols: string[]; empty: string }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
-        <thead><tr className="text-gray-400 border-b border-gray-800">{cols.map(c => <th key={c} className="text-left pb-3 pr-4 whitespace-nowrap">{c.replace(/_/g, ' ')}</th>)}</tr></thead>
-        <tbody className="divide-y divide-gray-800">
+        <thead><tr className="border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>{cols.map(c => <th key={c} className="text-left pb-3 pr-4 whitespace-nowrap">{c.replace(/_/g, ' ')}</th>)}</tr></thead>
+        <tbody className="divide-y divide-[color:var(--border)]">
           {rows.length === 0 && <Empty cols={cols.length} text={empty} />}
           {rows.map((r, i) => <tr key={i}>{cols.map(c => <td key={c} className="py-3 pr-4 align-top break-words max-w-xs">{cell(r[c])}</td>)}</tr>)}
         </tbody>
@@ -103,52 +103,52 @@ export default function AdminCrmPage() {
       <main className="flex-1 overflow-y-auto p-8">
         <div className="max-w-6xl mx-auto">
           <h2 className="text-2xl font-bold mb-1 flex items-center gap-3"><Contact className="text-brand-400" /> CoachLenz CRM</h2>
-          <p className="text-sm text-gray-400 mb-6">Read only. Admin only. Nothing here edits a contact or sends an email.</p>
-          {err && <div className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-2">{err}</div>}
+          <p className="text-sm mb-6" style={{ color: 'var(--text2)' }}>Read only. Admin only. Nothing here edits a contact or sends an email.</p>
+          {err && <div className="mb-4 text-sm border border-red-500/30 rounded-lg px-4 py-2" style={{ color: 'var(--error)', background: 'var(--error-bg)' }}>{err}</div>}
           {view && (!view.configured || view.unavailable) && (
-            <div className="card text-sm text-gray-300">{UNAVAILABLE_TEXT[view.reason || ''] || 'The CRM is not available right now.'}</div>
+            <div className="card text-sm" style={{ color: 'var(--text2)' }}>{UNAVAILABLE_TEXT[view.reason || ''] || 'The CRM is not available right now.'}</div>
           )}
           {view && view.configured && !view.unavailable && c && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-                <div className="card text-center"><div className="text-2xl font-bold">{c.contacts_total}</div><div className="text-sm text-gray-400">Contacts</div></div>
-                <div className="card text-center"><div className="text-2xl font-bold">{c.subscribed_total}</div><div className="text-sm text-gray-400">Subscribed</div></div>
-                <div className="card text-center"><div className="text-2xl font-bold">{c.buyers}</div><div className="text-sm text-gray-400">Buyers</div></div>
-                <div className="card text-center"><div className="text-2xl font-bold">{c.referrers}</div><div className="text-sm text-gray-400">Referrers</div></div>
-                <div className="card text-center"><div className="text-2xl font-bold">{c.influencers}</div><div className="text-sm text-gray-400">Influencers</div></div>
+                <div className="card text-center"><div className="text-2xl font-bold">{c.contacts_total}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Contacts</div></div>
+                <div className="card text-center"><div className="text-2xl font-bold">{c.subscribed_total}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Subscribed</div></div>
+                <div className="card text-center"><div className="text-2xl font-bold">{c.buyers}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Buyers</div></div>
+                <div className="card text-center"><div className="text-2xl font-bold">{c.referrers}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Referrers</div></div>
+                <div className="card text-center"><div className="text-2xl font-bold">{c.influencers}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Influencers</div></div>
               </div>
-              <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-400 mb-6">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm mb-6" style={{ color: 'var(--text2)' }}>
                 <span>Welcome email: {c.by_welcome_status.sent} sent, {c.by_welcome_status.failed} failed, {c.by_welcome_status.not_sent} not sent yet</span>
                 {Object.entries(c.by_lead_magnet).map(([k, n]) => <span key={k}>{k.replace(/_/g, ' ')}: {n}</span>)}
               </div>
               <div className="flex flex-wrap gap-2 mb-6">
                 {TABS.map(([k, label]) => (
-                  <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === k ? 'bg-brand-500 text-white' : 'bg-gray-800 text-gray-400 hover:text-gray-100'}`}>{label}</button>
+                  <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === k ? 'bg-brand-500 text-white' : ''}`} style={tab === k ? undefined : { background: 'var(--bg3)', color: 'var(--text2)' }}>{label}</button>
                 ))}
               </div>
               {tab === 'contacts' && (
                 <>
                   <div className="flex flex-wrap items-center gap-3 mb-4 text-sm">
-                    <label className="text-gray-400">Lead magnet
-                      <select value={magnet} onChange={e => setMagnet(e.target.value)} className="ml-2 bg-gray-800 rounded-lg px-3 py-2">
+                    <label style={{ color: 'var(--text2)' }}>Lead magnet
+                      <select value={magnet} onChange={e => setMagnet(e.target.value)} className="ml-2 rounded-lg px-3 py-2" style={{ background: 'var(--bg3)' }}>
                         <option value="">All</option>
                         {menus.magnets.map(m => <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>)}
                       </select>
                     </label>
-                    <label className="text-gray-400">Tag
-                      <select value={tag} onChange={e => setTag(e.target.value)} className="ml-2 bg-gray-800 rounded-lg px-3 py-2">
+                    <label style={{ color: 'var(--text2)' }}>Tag
+                      <select value={tag} onChange={e => setTag(e.target.value)} className="ml-2 rounded-lg px-3 py-2" style={{ background: 'var(--bg3)' }}>
                         <option value="">All</option>
                         {menus.tags.map(t => <option key={t} value={t}>{t}</option>)}
                       </select>
                     </label>
-                    <span className="text-gray-500">{view.contacts_shown ?? contacts.length} shown{busy ? ' (loading)' : ''}</span>
+                    <span style={{ color: 'var(--text3)' }}>{view.contacts_shown ?? contacts.length} shown{busy ? ' (loading)' : ''}</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead><tr className="text-gray-400 border-b border-gray-800">
+                      <thead><tr className="border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                         {['Name', 'Email', 'Role', 'Sports', 'Tags', 'Joined', 'Lead magnet', 'Welcome email', 'Last email error'].map(h => <th key={h} className="text-left pb-3 pr-4 whitespace-nowrap">{h}</th>)}
                       </tr></thead>
-                      <tbody className="divide-y divide-gray-800">
+                      <tbody className="divide-y divide-[color:var(--border)]">
                         {contacts.length === 0 && <Empty cols={9} text="No contacts match yet." />}
                         {contacts.map(r => (
                           <tr key={r.email}>
@@ -160,7 +160,7 @@ export default function AdminCrmPage() {
                             <td className="py-3 pr-4 align-top whitespace-nowrap">{r.joined_date}</td>
                             <td className="py-3 pr-4 align-top">{(r.source_lead_magnets.length ? r.source_lead_magnets : [r.first_source || '']).join(', ').replace(/_/g, ' ')}</td>
                             <td className={`py-3 pr-4 align-top ${WELCOME_STYLE[r.welcome_status]}`}>{WELCOME_LABEL[r.welcome_status]}</td>
-                            <td className="py-3 pr-4 align-top break-words max-w-xs text-red-400">{r.last_email_error || ''}</td>
+                            <td className="py-3 pr-4 align-top break-words max-w-xs" style={{ color: 'var(--error)' }}>{r.last_email_error || ''}</td>
                           </tr>
                         ))}
                       </tbody>

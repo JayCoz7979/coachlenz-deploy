@@ -52,22 +52,22 @@ export default function ReferralsPage() {
                   {copied ? 'Copied!' : 'Copy'}
                 </button>
               </div>
-              <p className="text-sm text-gray-400 mt-3">Share this link and earn commission when someone subscribes. Commission increases with each referral tier.</p>
+              <p className="text-sm mt-3" style={{ color: 'var(--text2)' }}>Share this link and earn commission when someone subscribes. Commission increases with each referral tier.</p>
             </div>
           )}
           {stats && (
             <div className="grid grid-cols-3 gap-4 mb-6">
-              <div className="card text-center"><div className="text-2xl font-bold">{stats.total_referrals}</div><div className="text-sm text-gray-400">Total Referrals</div></div>
-              <div className="card text-center"><div className="text-2xl font-bold">{stats.converted}</div><div className="text-sm text-gray-400">Converted</div></div>
-              <div className="card text-center"><div className="text-2xl font-bold">{stats.current_tier_pct}%</div><div className="text-sm text-gray-400">Commission Rate</div></div>
+              <div className="card text-center"><div className="text-2xl font-bold">{stats.total_referrals}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Total Referrals</div></div>
+              <div className="card text-center"><div className="text-2xl font-bold">{stats.converted}</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Converted</div></div>
+              <div className="card text-center"><div className="text-2xl font-bold">{stats.current_tier_pct}%</div><div className="text-sm" style={{ color: 'var(--text2)' }}>Commission Rate</div></div>
             </div>
           )}
           <div className="card mb-4">
             <h3 className="font-semibold mb-3">Commission Tiers</h3>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-gray-400">Tier 1 (0+ referrals)</span><span>10%</span></div>
-              <div className="flex justify-between"><span className="text-gray-400">Tier 2 (3+ referrals)</span><span>15%</span></div>
-              <div className="flex justify-between"><span className="text-gray-400">Tier 3 (10+ referrals)</span><span>20%</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text2)' }}>Tier 1 (0+ referrals)</span><span>10%</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text2)' }}>Tier 2 (3+ referrals)</span><span>15%</span></div>
+              <div className="flex justify-between"><span style={{ color: 'var(--text2)' }}>Tier 3 (10+ referrals)</span><span>20%</span></div>
             </div>
           </div>
           {history.length > 0 && (
@@ -76,7 +76,7 @@ export default function ReferralsPage() {
               <div className="space-y-2">
                 {history.map(r => (
                   <div key={r.id} className="flex justify-between text-sm">
-                    <span className={`capitalize ${r.status === 'paid' ? 'text-green-400' : 'text-gray-400'}`}>{r.status}</span>
+                    <span className={`capitalize ${r.status === 'paid' ? 'text-green-400' : 'text-[var(--text3)]'}`}>{r.status}</span>
                     <span>{r.commission_pct}% commission</span>
                     {r.stripe_credit_cents && <span className="text-green-400">${(r.stripe_credit_cents / 100).toFixed(2)}</span>}
                   </div>

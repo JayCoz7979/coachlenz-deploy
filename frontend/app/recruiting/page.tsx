@@ -114,13 +114,13 @@ export default function RecruitingPage() {
       <main className="flex-1 overflow-y-auto p-8">
         <div className="max-w-3xl mx-auto">
           <h2 className="text-2xl font-bold mb-1">Recruiting Board</h2>
-          <p className="text-gray-400 text-sm mb-6">Build a shareable highlight profile for a player and send it to college scouts.</p>
+          <p className="text-sm mb-6" style={{ color: 'var(--text2)' }}>Build a shareable highlight profile for a player and send it to college scouts.</p>
 
           {msg && <div className="mb-4 text-sm bg-brand-500/10 border border-brand-500/30 text-brand-400 rounded p-2">{msg}</div>}
-          {err && <div className="mb-4 text-sm bg-red-400/10 border border-red-400/30 text-red-400 rounded p-2">{err}</div>}
+          {err && <div className="mb-4 text-sm border border-red-400/30 rounded p-2" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>{err}</div>}
 
           {teams.length === 0 ? (
-            <div className="card text-center text-gray-400">
+            <div className="card text-center" style={{ color: 'var(--text2)' }}>
               Create a <Link href="/teams" className="text-brand-400 hover:underline">team</Link> and <Link href="/roster" className="text-brand-400 hover:underline">roster</Link> first.
             </div>
           ) : (
@@ -148,20 +148,20 @@ export default function RecruitingPage() {
                     <div className="flex items-center justify-between mb-3">
                       <div>
                         <div className="text-lg font-semibold">{profile.player.name}</div>
-                        <div className="text-sm text-gray-400">{[profile.player.position, profile.player.grade_year && `Class of ${profile.player.grade_year}`].filter(Boolean).join(' · ') || '—'}</div>
+                        <div className="text-sm" style={{ color: 'var(--text2)' }}>{[profile.player.position, profile.player.grade_year && `Class of ${profile.player.grade_year}`].filter(Boolean).join(' · ') || '—'}</div>
                       </div>
-                      <span className={`text-xs px-2 py-1 rounded ${profile.recruiting_enabled ? 'bg-brand-500/15 text-brand-400' : 'bg-gray-700 text-gray-400'}`}>
+                      <span className={`text-xs px-2 py-1 rounded ${profile.recruiting_enabled ? 'bg-brand-500/15 text-brand-400' : '[background:var(--bg3)] [color:var(--text2)]'}`}>
                         {profile.recruiting_enabled ? 'Shared' : 'Private'}
                       </span>
                     </div>
 
                     {!canManage ? (
-                      <p className="text-sm text-gray-500">You don&apos;t have permission to manage recruiting.</p>
+                      <p className="text-sm" style={{ color: 'var(--text3)' }}>You don&apos;t have permission to manage recruiting.</p>
                     ) : !profile.recruiting_enabled ? (
                       consentReq ? (
                         <div className="space-y-2 border border-brand-500/30 rounded p-3 bg-brand-500/5">
-                          <p className="text-sm text-gray-300">{consentReq.message}</p>
-                          <label className="flex items-start gap-2 text-xs text-gray-400">
+                          <p className="text-sm" style={{ color: 'var(--text2)' }}>{consentReq.message}</p>
+                          <label className="flex items-start gap-2 text-xs" style={{ color: 'var(--text2)' }}>
                             <input type="checkbox" className="mt-0.5" checked={consentChecked} onChange={e => setConsentChecked(e.target.checked)} />
                             <span>{consentReq.attestation}</span>
                           </label>
@@ -178,13 +178,13 @@ export default function RecruitingPage() {
                             <input readOnly value={shareUrl} onFocus={e => e.currentTarget.select()} className="input text-xs" />
                             <button onClick={() => { navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 2000) }} className="btn-secondary flex items-center gap-1"><Copy size={14} />{copied ? 'Copied' : 'Copy'}</button>
                           </div>
-                          {profile.recruiting_expires_at && <p className="text-xs text-gray-500 mt-1">Expires {new Date(profile.recruiting_expires_at).toLocaleDateString()}</p>}
+                          {profile.recruiting_expires_at && <p className="text-xs mt-1" style={{ color: 'var(--text3)' }}>Expires {new Date(profile.recruiting_expires_at).toLocaleDateString()}</p>}
                         </div>
                         <div className="flex gap-2 items-end">
                           <div className="flex-1"><label className="label">Send to a scout</label><input type="email" className="input" placeholder="scout@school.edu" value={scoutEmail} onChange={e => setScoutEmail(e.target.value)} /></div>
                           <button onClick={sendScout} className="btn-primary flex items-center gap-2" disabled={!scoutEmail}><Send size={14} /> Send</button>
                         </div>
-                        <button onClick={disable} className="text-xs text-red-400 hover:underline">Turn off public profile</button>
+                        <button onClick={disable} className="text-xs hover:underline" style={{ color: 'var(--error)' }}>Turn off public profile</button>
                       </div>
                     )}
                   </div>
@@ -193,21 +193,21 @@ export default function RecruitingPage() {
                   <div className="card mb-6">
                     <div className="font-semibold mb-3">Season stats</div>
                     <div className={`grid ${isBball ? 'grid-cols-3' : 'grid-cols-4'} gap-3 text-center`}>
-                      <div><div className="text-2xl font-bold tabular-nums">{profile.stats.plays}</div><div className="text-xs text-gray-400">Plays</div></div>
-                      <div><div className="text-2xl font-bold tabular-nums">{profile.stats.primary_plays}</div><div className="text-xs text-gray-400">Primary</div></div>
-                      {!isBball && <div><div className="text-2xl font-bold tabular-nums">{profile.stats.total_yards}</div><div className="text-xs text-gray-400">Yards</div></div>}
-                      <div><div className="text-2xl font-bold tabular-nums">{profile.stats.games}</div><div className="text-xs text-gray-400">Games</div></div>
+                      <div><div className="text-2xl font-bold tabular-nums">{profile.stats.plays}</div><div className="text-xs" style={{ color: 'var(--text2)' }}>Plays</div></div>
+                      <div><div className="text-2xl font-bold tabular-nums">{profile.stats.primary_plays}</div><div className="text-xs" style={{ color: 'var(--text2)' }}>Primary</div></div>
+                      {!isBball && <div><div className="text-2xl font-bold tabular-nums">{profile.stats.total_yards}</div><div className="text-xs" style={{ color: 'var(--text2)' }}>Yards</div></div>}
+                      <div><div className="text-2xl font-bold tabular-nums">{profile.stats.games}</div><div className="text-xs" style={{ color: 'var(--text2)' }}>Games</div></div>
                     </div>
                     {profile.top_play_types.length > 0 && (
-                      <p className="text-xs text-gray-500 mt-3">Most involved on: {profile.top_play_types.map(t => `${t.play_type} (${t.count})`).join(', ')}</p>
+                      <p className="text-xs mt-3" style={{ color: 'var(--text3)' }}>Most involved on: {profile.top_play_types.map(t => `${t.play_type} (${t.count})`).join(', ')}</p>
                     )}
-                    <p className="text-xs text-gray-600 mt-2">Derived from tagged plays across this team&apos;s analyzed games.</p>
+                    <p className="text-xs mt-2" style={{ color: 'var(--text3)' }}>Derived from tagged plays across this team&apos;s analyzed games.</p>
                   </div>
 
                   {/* Highlights */}
                   <div className="card">
                     <div className="flex items-center justify-between mb-3">
-                      <div className="font-semibold">Highlights <span className="text-gray-500 text-sm">({profile.stats.highlights_count})</span></div>
+                      <div className="font-semibold">Highlights <span className="text-sm" style={{ color: 'var(--text3)' }}>({profile.stats.highlights_count})</span></div>
                     </div>
                     {canManage && (
                       <div className="flex gap-2 mb-4">
@@ -220,18 +220,18 @@ export default function RecruitingPage() {
                     )}
                     <div className="space-y-2">
                       {profile.highlights.map(h => (
-                        <div key={h.id} className="flex items-center justify-between border-b border-gray-800/60 pb-2">
+                        <div key={h.id} className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border)' }}>
                           <div>
-                            <div className="text-sm text-gray-100">{h.title || 'Highlight'}</div>
-                            <div className="text-xs text-gray-500">{Math.round(h.end_time - h.start_time)}s clip</div>
+                            <div className="text-sm" style={{ color: 'var(--text)' }}>{h.title || 'Highlight'}</div>
+                            <div className="text-xs" style={{ color: 'var(--text3)' }}>{Math.round(h.end_time - h.start_time)}s clip</div>
                           </div>
                           <div className="flex items-center gap-3">
                             {h.url && <a href={h.url} target="_blank" rel="noopener noreferrer" className="text-brand-400 text-sm hover:underline">Watch</a>}
-                            {canManage && <button onClick={() => unmark(h.id)} className="text-gray-500 hover:text-red-400"><Trash2 size={14} /></button>}
+                            {canManage && <button onClick={() => unmark(h.id)} className="[color:var(--text3)] hover:[color:var(--error)]"><Trash2 size={14} /></button>}
                           </div>
                         </div>
                       ))}
-                      {profile.highlights.length === 0 && <p className="text-sm text-gray-500">No highlights yet{canManage ? '. Add a clip above.' : '.'}</p>}
+                      {profile.highlights.length === 0 && <p className="text-sm" style={{ color: 'var(--text3)' }}>No highlights yet{canManage ? '. Add a clip above.' : '.'}</p>}
                     </div>
                   </div>
                 </>

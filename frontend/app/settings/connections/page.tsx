@@ -88,7 +88,7 @@ export default function ConnectionsPage() {
       <main className="flex-1 overflow-y-auto p-8">
         <div className="max-w-2xl mx-auto">
           <h2 className="text-2xl font-bold mb-1">Connected Accounts</h2>
-          <p className="text-gray-400 text-sm mb-6">Connect a film source once, then import private film with one click — no links, no downloads.</p>
+          <p className="text-sm mb-6" style={{ color: 'var(--text2)' }}>Connect a film source once, then import private film with one click — no links, no downloads.</p>
 
           {/* Hudl card */}
           <div className="card">
@@ -98,7 +98,7 @@ export default function ConnectionsPage() {
               </div>
               <div>
                 <div className="font-semibold">Hudl</div>
-                <div className="text-xs text-gray-400">Import private team film directly from your Hudl account</div>
+                <div className="text-xs" style={{ color: 'var(--text2)' }}>Import private team film directly from your Hudl account</div>
               </div>
               {hudl && (
                 <span style={{ marginLeft: 'auto', fontSize: 11, color: '#2d8c40', display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -109,10 +109,10 @@ export default function ConnectionsPage() {
 
             {hudl ? (
               <div>
-                <div className="text-sm text-gray-300 mb-3">
-                  Connected as <span className="text-gray-100">{hudl.account_email}</span>
+                <div className="text-sm mb-3" style={{ color: 'var(--text2)' }}>
+                  Connected as <span style={{ color: 'var(--text)' }}>{hudl.account_email}</span>
                   {hudl.status === 'error' && hudl.last_error && (
-                    <div className="text-xs text-red-400 mt-1">Last import issue: {hudl.last_error}</div>
+                    <div className="text-xs mt-1" style={{ color: 'var(--error)' }}>Last import issue: {hudl.last_error}</div>
                   )}
                 </div>
                 <button onClick={handleDisconnect} className="btn-secondary flex items-center gap-2 text-sm">
@@ -131,7 +131,7 @@ export default function ConnectionsPage() {
                     <textarea className="input" style={{ minHeight: 120, fontFamily: 'monospace', fontSize: 11 }}
                       value={cookies} onChange={e => setCookies(e.target.value)}
                       placeholder={'# Netscape HTTP Cookie File\n.hudl.com\tTRUE\t/\tTRUE\t...\tsession\t...'} />
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs mt-1" style={{ color: 'var(--text3)' }}>
                       Log into Hudl in your browser, export cookies with a "cookies.txt" extension, and paste here. Most reliable path and required to pull HD private film.
                     </div>
                   </div>
@@ -145,7 +145,7 @@ export default function ConnectionsPage() {
                       <label className="label">Hudl password</label>
                       <input className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
                     </div>
-                    <div className="text-xs text-gray-500">Automated login can fail if Hudl requires two-factor. If it does, use "Paste cookies" instead.</div>
+                    <div className="text-xs" style={{ color: 'var(--text3)' }}>Automated login can fail if Hudl requires two-factor. If it does, use "Paste cookies" instead.</div>
                   </>
                 )}
                 <button type="submit" disabled={saving || (mode === 'cookies' ? !cookies.trim() : (!email || !password))} className="btn-primary w-full flex items-center justify-center gap-2">
@@ -155,7 +155,7 @@ export default function ConnectionsPage() {
             )}
 
             {msg && (
-              <div className={`mt-3 text-sm rounded-lg p-3 ${msg.kind === 'ok' ? 'bg-green-500/10 text-green-400' : 'bg-red-400/10 text-red-400'}`}>
+              <div className={`mt-3 text-sm rounded-lg p-3 ${msg.kind === 'ok' ? 'bg-green-500/10 text-green-400' : ''}`} style={msg.kind === 'ok' ? undefined : { background: 'var(--error-bg)', color: 'var(--error)' }}>
                 {msg.text}
               </div>
             )}
@@ -169,7 +169,7 @@ export default function ConnectionsPage() {
               </div>
               <div>
                 <div className="font-semibold">YouTube</div>
-                <div className="text-xs text-gray-400">Pull YouTube film in HD (YouTube throttles unauthenticated server downloads to 360p)</div>
+                <div className="text-xs" style={{ color: 'var(--text2)' }}>Pull YouTube film in HD (YouTube throttles unauthenticated server downloads to 360p)</div>
               </div>
               {youtube && (
                 <span style={{ marginLeft: 'auto', fontSize: 11, color: '#2d8c40', display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -188,7 +188,7 @@ export default function ConnectionsPage() {
                   <textarea className="input" style={{ minHeight: 110, fontFamily: 'monospace', fontSize: 11 }}
                     value={ytCookies} onChange={e => setYtCookies(e.target.value)}
                     placeholder={'# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t...'} />
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div className="text-xs mt-1" style={{ color: 'var(--text3)' }}>
                     Log into YouTube in your browser, export cookies with a "cookies.txt" extension, and paste here. Required for HD YouTube imports on our servers.
                   </div>
                 </div>
@@ -198,14 +198,14 @@ export default function ConnectionsPage() {
               </form>
             )}
             {ytMsg && (
-              <div className={`mt-3 text-sm rounded-lg p-3 ${ytMsg.kind === 'ok' ? 'bg-green-500/10 text-green-400' : 'bg-red-400/10 text-red-400'}`}>
+              <div className={`mt-3 text-sm rounded-lg p-3 ${ytMsg.kind === 'ok' ? 'bg-green-500/10 text-green-400' : ''}`} style={ytMsg.kind === 'ok' ? undefined : { background: 'var(--error-bg)', color: 'var(--error)' }}>
                 {ytMsg.text}
               </div>
             )}
           </div>
 
           {/* Security note */}
-          <div className="mt-4 flex items-start gap-2 text-xs text-gray-500">
+          <div className="mt-4 flex items-start gap-2 text-xs" style={{ color: 'var(--text3)' }}>
             <Shield size={14} style={{ marginTop: 1, flexShrink: 0 }} />
             <span>Your login is encrypted and stored securely. It's used only to import your film from Hudl on your behalf. You can disconnect anytime. If Hudl requires two-factor verification, automatic connect may not work — you can still paste share links or upload files.</span>
           </div>

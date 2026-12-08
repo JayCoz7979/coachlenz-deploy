@@ -152,19 +152,19 @@ export default function RosterPage() {
           </div>
 
           {teams.length > 0 && (
-            <div className="inline-flex rounded-lg border border-gray-800 p-1 mb-6">
-              <button onClick={() => setView('roster')} className={`px-3 py-1.5 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${view === 'roster' ? 'bg-brand-500 text-white' : 'text-gray-400 hover:text-gray-100'}`}><Users size={15} /> Roster</button>
-              <button onClick={() => setView('stats')} className={`px-3 py-1.5 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${view === 'stats' ? 'bg-brand-500 text-white' : 'text-gray-400 hover:text-gray-100'}`}><BarChart3 size={15} /> Season Stats</button>
+            <div className="inline-flex rounded-lg border p-1 mb-6" style={{ borderColor: 'var(--border)' }}>
+              <button onClick={() => setView('roster')} className={`px-3 py-1.5 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${view === 'roster' ? 'bg-brand-500 text-white' : '[color:var(--text2)] hover:[color:var(--text)]'}`}><Users size={15} /> Roster</button>
+              <button onClick={() => setView('stats')} className={`px-3 py-1.5 rounded-md text-sm font-medium flex items-center gap-2 transition-colors ${view === 'stats' ? 'bg-brand-500 text-white' : '[color:var(--text2)] hover:[color:var(--text)]'}`}><BarChart3 size={15} /> Season Stats</button>
             </div>
           )}
 
           {msg && <div className="mb-4 text-sm bg-brand-500/10 border border-brand-500/30 text-brand-300 rounded p-2">{msg}</div>}
-          {err && <div className="mb-4 text-sm bg-red-400/10 border border-red-400/30 text-red-400 rounded p-2">{err}</div>}
+          {err && <div className="mb-4 text-sm border border-red-400/30 rounded p-2" style={{ background: 'var(--error-bg)', color: 'var(--error)' }}>{err}</div>}
 
           {consent && (
             <div className="card mb-6 border border-brand-500/40">
               <h3 className="font-semibold mb-2">Confirm student-data consent</h3>
-              <p className="text-sm text-gray-300 mb-4">{consent.attestation}</p>
+              <p className="text-sm mb-4" style={{ color: 'var(--text2)' }}>{consent.attestation}</p>
               <div className="flex gap-2">
                 <button onClick={attestConsent} className="btn-primary">I confirm &amp; continue</button>
                 <button onClick={() => setConsent(null)} className="btn-secondary">Cancel</button>
@@ -173,7 +173,7 @@ export default function RosterPage() {
           )}
 
           {teams.length === 0 ? (
-            <div className="card text-center text-gray-400">
+            <div className="card text-center" style={{ color: 'var(--text2)' }}>
               You don&apos;t have any teams yet. <Link href="/teams" className="text-brand-400 hover:underline">Create a team</Link> to build its roster.
             </div>
           ) : (
@@ -211,21 +211,21 @@ export default function RosterPage() {
 
               <div className="card">
                 <table className="w-full text-sm">
-                  <thead><tr className="text-left text-gray-400 border-b border-gray-800">
+                  <thead><tr className="text-left border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                     <th className="py-2 w-12">#</th><th className="py-2">Name</th><th className="py-2">Pos</th><th className="py-2">Grade/Yr</th><th className="py-2">Ht / Wt</th><th></th>
                   </tr></thead>
                   <tbody>
                     {players.map(p => (
-                      <tr key={p.id} className="border-b border-gray-800/60">
-                        <td className="py-2 font-mono text-gray-300">{p.jersey_number}</td>
+                      <tr key={p.id} className="border-b" style={{ borderColor: 'var(--border)' }}>
+                        <td className="py-2 font-mono" style={{ color: 'var(--text2)' }}>{p.jersey_number}</td>
                         <td className="py-2">{p.first_name} {p.last_name || ''}</td>
-                        <td className="py-2 text-gray-400">{p.position || '—'}</td>
-                        <td className="py-2 text-gray-400">{p.grade_year || '—'}</td>
-                        <td className="py-2 text-gray-400">{[p.height, p.weight ? `${p.weight} lb` : null].filter(Boolean).join(' / ') || '—'}</td>
-                        <td className="py-2 text-right">{canManage && <button onClick={() => setPlayerToRemove({ id: p.id, name: `#${p.jersey_number} ${p.first_name} ${p.last_name || ''}`.trim() })} className="text-gray-500 hover:text-red-400"><Trash2 size={15} /></button>}</td>
+                        <td className="py-2" style={{ color: 'var(--text2)' }}>{p.position || '—'}</td>
+                        <td className="py-2" style={{ color: 'var(--text2)' }}>{p.grade_year || '—'}</td>
+                        <td className="py-2" style={{ color: 'var(--text2)' }}>{[p.height, p.weight ? `${p.weight} lb` : null].filter(Boolean).join(' / ') || '—'}</td>
+                        <td className="py-2 text-right">{canManage && <button onClick={() => setPlayerToRemove({ id: p.id, name: `#${p.jersey_number} ${p.first_name} ${p.last_name || ''}`.trim() })} className="[color:var(--text3)] hover:[color:var(--error)]"><Trash2 size={15} /></button>}</td>
                       </tr>
                     ))}
-                    {players.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-gray-500">No players yet{canManage ? '. Add one or import a CSV.' : '.'}</td></tr>}
+                    {players.length === 0 && <tr><td colSpan={5} className="py-6 text-center" style={{ color: 'var(--text3)' }}>No players yet{canManage ? '. Add one or import a CSV.' : '.'}</td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -246,10 +246,10 @@ export default function RosterPage() {
 
               {view === 'stats' && (
                 <div className="card">
-                  <p className="text-xs text-gray-500 mb-3">Season totals across {gamesAnalyzed} analyzed {gamesAnalyzed === 1 ? 'game' : 'games'} for this team. Numbers come from tagged plays; players with no plays yet show zeros.</p>
+                  <p className="text-xs mb-3" style={{ color: 'var(--text3)' }}>Season totals across {gamesAnalyzed} analyzed {gamesAnalyzed === 1 ? 'game' : 'games'} for this team. Numbers come from tagged plays; players with no plays yet show zeros.</p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                      <thead><tr className="text-left text-gray-400 border-b border-gray-800">
+                      <thead><tr className="text-left border-b" style={{ color: 'var(--text2)', borderColor: 'var(--border)' }}>
                         <th className="py-2 w-12">#</th><th className="py-2">Name</th><th className="py-2">Pos</th>
                         <th className="py-2 text-right">Plays</th><th className="py-2 text-right">Primary</th>
                         {!isBball && <th className="py-2 text-right">Yards</th>}<th className="py-2 text-right">Games</th>
@@ -257,18 +257,18 @@ export default function RosterPage() {
                       </tr></thead>
                       <tbody>
                         {stats.map(p => (
-                          <tr key={p.id} className="border-b border-gray-800/60">
-                            <td className="py-2 font-mono text-gray-300">{p.jersey_number}</td>
+                          <tr key={p.id} className="border-b" style={{ borderColor: 'var(--border)' }}>
+                            <td className="py-2 font-mono" style={{ color: 'var(--text2)' }}>{p.jersey_number}</td>
                             <td className="py-2">{p.first_name} {p.last_name || ''}</td>
-                            <td className="py-2 text-gray-400">{p.position || '—'}</td>
+                            <td className="py-2" style={{ color: 'var(--text2)' }}>{p.position || '—'}</td>
                             <td className="py-2 text-right tabular-nums">{p.stats.plays}</td>
                             <td className="py-2 text-right tabular-nums">{p.stats.primary_plays}</td>
                             {!isBball && <td className="py-2 text-right tabular-nums">{p.stats.total_yards}</td>}
                             <td className="py-2 text-right tabular-nums">{p.stats.games}</td>
-                            <td className="py-2 text-gray-400 text-xs">{p.top_play_types.map(t => `${t.play_type} ${t.count}`).join(', ') || '—'}</td>
+                            <td className="py-2 text-xs" style={{ color: 'var(--text2)' }}>{p.top_play_types.map(t => `${t.play_type} ${t.count}`).join(', ') || '—'}</td>
                           </tr>
                         ))}
-                        {stats.length === 0 && <tr><td colSpan={8} className="py-6 text-center text-gray-500">No roster players yet.</td></tr>}
+                        {stats.length === 0 && <tr><td colSpan={8} className="py-6 text-center" style={{ color: 'var(--text3)' }}>No roster players yet.</td></tr>}
                       </tbody>
                     </table>
                   </div>

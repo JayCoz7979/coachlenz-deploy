@@ -28,19 +28,19 @@ export default function CoachDetailPage() {
     setShowMove(false)
   }
 
-  if (!coach) return <div className="flex h-screen overflow-hidden"><Sidebar /><div className="flex-1 flex items-center justify-center text-gray-400">Loading...</div></div>
+  if (!coach) return <div className="flex h-screen overflow-hidden"><Sidebar /><div className="flex-1 flex items-center justify-center" style={{ color: 'var(--text2)' }}>Loading...</div></div>
 
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
       <main className="flex-1 overflow-y-auto p-8">
         <div className="max-w-3xl mx-auto">
-          <button onClick={() => router.back()} className="text-gray-400 hover:text-gray-200 text-sm mb-4">← Back</button>
+          <button onClick={() => router.back()} className="hover:text-[var(--text)] text-sm mb-4" style={{ color: 'var(--text2)' }}>← Back</button>
           <div className="card mb-6 flex items-center gap-4">
             <UserCircle size={48} className="text-brand-400" />
             <div>
               <h2 className="text-2xl font-bold">{coach.name}</h2>
-              <div className="text-gray-400">{coach.sport} {coach.position && `· ${coach.position}`}</div>
+              <div style={{ color: 'var(--text2)' }}>{coach.sport} {coach.position && `· ${coach.position}`}</div>
             </div>
           </div>
           <div className="flex items-center justify-between mb-4">
@@ -74,11 +74,11 @@ export default function CoachDetailPage() {
                 <div className="flex justify-between items-start">
                   <div>
                     <div className="font-semibold">{m.school_name} {m.is_current && <span className="text-xs text-brand-400 ml-2">CURRENT</span>}</div>
-                    <div className="text-sm text-gray-400">{m.role} {m.sport && `· ${m.sport}`}</div>
-                    <div className="text-sm text-gray-500">{m.start_date} {m.end_date && `→ ${m.end_date}`}</div>
+                    <div className="text-sm" style={{ color: 'var(--text2)' }}>{m.role} {m.sport && `· ${m.sport}`}</div>
+                    <div className="text-sm" style={{ color: 'var(--text3)' }}>{m.start_date} {m.end_date && `→ ${m.end_date}`}</div>
                   </div>
                   {(m.wins !== null || m.losses !== null) && (
-                    <div className="text-sm text-gray-300">{m.wins ?? '-'} W / {m.losses ?? '-'} L</div>
+                    <div className="text-sm" style={{ color: 'var(--text2)' }}>{m.wins ?? '-'} W / {m.losses ?? '-'} L</div>
                   )}
                 </div>
               </div>

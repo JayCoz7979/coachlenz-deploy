@@ -78,7 +78,7 @@ export default function LearningSettingsPage() {
   const AdjustmentRow = ({ a, activeRow }: { a: Adjustment; activeRow?: boolean }) => (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px',
-      border: '1px solid rgba(255,255,255,0.07)', borderRadius: 8, background: 'rgba(255,255,255,0.02)',
+      border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg3)',
     }}>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 13, color: 'var(--text)' }}>
