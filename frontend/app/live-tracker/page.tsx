@@ -27,7 +27,7 @@ type View = 'offer' | 'success' | 'cancel'
 
 const POINTS = [
   { icon: ClipboardList, title: 'Chart the game live', body: 'Log each play from the sideline on your phone: play type, result, yards or shots, down and distance, and the players involved.' },
-  { icon: FileBarChart, title: 'Halftime Sheet at the break', body: 'One tap builds a Halftime Sheet from the plays you logged in the first half.' },
+  { icon: FileBarChart, title: 'Halftime Sheet at the break', body: 'Build a Halftime Sheet at the break from the plays you logged in the first half.' },
   { icon: Zap, title: 'Full-game breakdown from the same log', body: 'The same logged game also gives you a whole-game report after the final whistle. No second purchase.' },
 ]
 
@@ -181,6 +181,9 @@ export default function LiveTrackerPage() {
             <span style={{ fontSize: 36, fontWeight: 800 }}>$7</span>
             <span className="text-sm" style={{ color: 'var(--text2)' }}>USD, one time</span>
           </div>
+          <p className="text-sm text-gray-400" style={{ marginTop: 0, marginBottom: 14 }}>
+            $7 one time. Every game you log stays saved in your account.
+          </p>
           {hasAccess && view !== 'success' ? (
             <>
               <p className="text-sm" style={{ marginTop: 0, color: 'var(--text2)' }}>The Live Tracker is already unlocked for your account.</p>
