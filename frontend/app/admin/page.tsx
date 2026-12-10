@@ -1,10 +1,10 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import Sidebar from '@/components/layout/Sidebar'
 import { useAuth } from '@/lib/auth'
 import api from '@/lib/api'
 import { useRouter } from 'next/navigation'
-import { ShieldCheck, Users, AlertTriangle, Trash2, ToggleLeft, ToggleRight, TrendingUp } from 'lucide-react'
+import { ShieldCheck, Users, AlertTriangle, Trash2, ToggleLeft, ToggleRight, TrendingUp, Gift } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
 
 export default function AdminPage() {
@@ -22,6 +22,9 @@ export default function AdminPage() {
   const [orgToDelete, setOrgToDelete] = useState<{id: string, name: string} | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [err, setErr] = useState('')
+  const [ltEmail, setLtEmail] = useState('')
+  const [ltBusy, setLtBusy] = useState(false)
+  const [ltResult, setLtResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => { fetchMe() }, [])
   useEffect(() => {
@@ -100,6 +103,31 @@ export default function AdminPage() {
       setOrgToDelete(null)
     } finally {
       setDeleting(false)
+    }
+  }
+
+  async function grantLiveTracker(e: FormEvent) {
+    e.preventDefault()
+    const email = ltEmail.trim()
+    if (!email) return
+    setLtBusy(true); setLtResult(null)
+    try {
+      const r = await api.post('/admin/live-tracker/grant', { email })
+      const d = r.data
+      const name = d.org_name ? ` (${d.org_name})` : ''
+      setLtResult({
+        ok: true,
+        text: d.status === 'already_granted'
+          ? `${email}${name} already has unlimited Live Tracker — nothing changed.`
+          : `Granted. ${email}${name} now has unlimited Live Tracker, no charge.`,
+      })
+    } catch (e: any) {
+      setLtResult({
+        ok: false,
+        text: e.response?.data?.detail || 'Could not grant access. Check the email and that the coach has signed up.',
+      })
+    } finally {
+      setLtBusy(false)
     }
   }
 
@@ -380,8 +408,18 @@ export default function AdminPage() {
             </div>
           )}
           {tab === 'orgs' && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="space-y-6">
+              <form onSubmit={grantLiveTracker} className="card">
+                <div className="flex items-center gap-2 mb-1"><Gift size={16} className="text-brand-400" /><h3 className="font-semibold">Comp unlimited Live Tracker</h3></div>
+                <p className="text-sm text-gray-400 mb-3">Give an account the $7 Live Tracker unlock for free — unlimited live game logging and the Halftime Sheet, no charge. The coach must have signed up first. Safe to re-run; the grant is logged.</p>
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                  <input type="email" required value={ltEmail} onChange={e => setLtEmail(e.target.value)} placeholder="coach@email.com" className="input sm:max-w-xs" />
+                  <button type="submit" disabled={ltBusy || !ltEmail.trim()} className="btn-primary whitespace-nowrap">{ltBusy ? 'Granting…' : 'Grant unlimited'}</button>
+                </div>
+                {ltResult && <div className={`mt-3 text-sm rounded-lg px-3 py-2 border ${ltResult.ok ? 'bg-brand-500/10 text-brand-400 border-brand-500/30' : 'bg-red-500/10 text-red-400 border-red-500/30'}`}>{ltResult.text}</div>}
+              </form>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
                 <thead><tr className="text-gray-400 border-b border-gray-800"><th className="text-left pb-3">Name</th><th className="text-left pb-3">Tier</th><th className="text-left pb-3">Trial</th><th className="text-left pb-3">Tenure</th><th className="pb-3">Actions</th></tr></thead>
                 <tbody className="divide-y divide-gray-800">
                   {orgs.map(o => (
@@ -400,6 +438,7 @@ export default function AdminPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
           {tab === 'features' && (

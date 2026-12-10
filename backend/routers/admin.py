@@ -16,7 +16,11 @@ from backend.models.game import Game
 from backend.services.auth import require_admin
 from backend.services import feature_flags, retention, funnel, credits, detection_quality
 from backend.services import crm_admin
+from backend.services import live_tracker as live_tracker_svc
 from datetime import datetime
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -290,6 +294,57 @@ async def update_org(org_id: str, body: OrgUpdate, user: User = Depends(require_
         await db.execute(update(Organization).where(Organization.id == org_id).values(**updates))
         await db.commit()
     return {"ok": True}
+
+
+class LiveTrackerGrant(BaseModel):
+    # Comp the $7 Live Tracker unlock. Identify the org by a member's account email
+    # (what an admin usually has on hand) or directly by org_id. One is required.
+    email: Optional[str] = None
+    org_id: Optional[str] = None
+
+
+@router.post("/live-tracker/grant")
+async def grant_live_tracker_access(body: LiveTrackerGrant,
+                                    user: User = Depends(require_admin),
+                                    db: AsyncSession = Depends(get_db)):
+    """Comp an org the $7 Live Tracker unlock — admin only, no charge, no Stripe.
+
+    The supported way to give someone unlimited Live Tracker use without hand-editing
+    the database. Identify the org by a member's account email or by org_id. Idempotent:
+    if the org already has the unlock nothing is written and the call reports
+    already_granted. The grant is marked 'comp:admin:<admin id>' in place of a Checkout
+    Session id, so it is auditable and never mistaken for a paid unlock (a later real $7
+    payment for the same org still flags needs_refund, unchanged)."""
+    email = (body.email or "").strip()
+    org_id = (body.org_id or "").strip()
+    if not email and not org_id:
+        raise HTTPException(status_code=400, detail="Provide an email or an org_id to grant.")
+
+    if org_id:
+        org = (await db.execute(
+            select(Organization).where(Organization.id == org_id)
+        )).scalar_one_or_none()
+    else:
+        org = (await db.execute(
+            select(Organization)
+            .join(User, User.organization_id == Organization.id)
+            .where(func.lower(User.email) == email.lower())
+        )).scalars().first()
+
+    if org is None:
+        raise HTTPException(status_code=404,
+                            detail="No organization found for that email or org_id.")
+
+    if live_tracker_svc.has_live_tracker_access(org):
+        return {"ok": True, "status": "already_granted",
+                "org_id": str(org.id), "org_name": org.name, "email": email or None}
+
+    made = await live_tracker_svc.grant_live_tracker(db, str(org.id), f"comp:admin:{user.id}")
+    await db.commit()
+    logger.info("[admin] Live Tracker comped for org %s by admin %s", org.id, user.id)
+    return {"ok": True, "status": "granted" if made else "already_granted",
+            "org_id": str(org.id), "org_name": org.name, "email": email or None}
+
 
 @router.delete("/orgs/{org_id}")
 async def delete_org(org_id: str, user: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
