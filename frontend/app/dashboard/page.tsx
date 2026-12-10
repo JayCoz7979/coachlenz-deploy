@@ -112,16 +112,16 @@ export default function DashboardPage() {
 
   const t = (id: string) => setOpen(open === id ? null : id)
 
-  // Primary next action. One dominant step: the free Live Game Logger is the way in;
+  // Primary next action. One dominant step: the $7 one-time Live Game Logger is the way in;
   // a returning coach is pointed at their next game and latest breakdown.
   const hasGames = games.length > 0
   const hero = {
     title: hasGames ? 'Ready for your next opponent?' : 'Turn your next game into a coordinator breakdown',
     sub: hasGames
       ? 'Chart a live game from the sideline and get the tendencies, player keys, and adjustments, or open your latest breakdown.'
-      : 'Chart your game from the sideline and CoachLenz writes the tendencies, player keys, and adjustments. The Live Game Logger is free, no credit card.',
+      : 'Chart your game from the sideline and CoachLenz writes the tendencies, player keys, and adjustments. The Live Tracker is a $7 USD one-time unlock.',
     ctaHref: '/live',
-    ctaLabel: hasGames ? 'Start a live game' : 'Log your first game free',
+    ctaLabel: hasGames ? 'Start a live game' : 'Unlock the Live Tracker, $7',
     ghostHref: report ? '/tendencies' : '/examples',
     ghostLabel: report ? 'Open latest breakdown' : 'See a sample report',
   }
@@ -131,7 +131,7 @@ export default function DashboardPage() {
       {/* ── PRIMARY ACTION HERO ── */}
       <div className="hero">
         <div className="hero-main">
-          <div className="hero-eyebrow">▶ Live Game Logger · Free</div>
+          <div className="hero-eyebrow">▶ Live Tracker · $7 one-time</div>
           <div className="hero-title">{hero.title}</div>
           <div className="hero-sub">{hero.sub}</div>
         </div>
@@ -241,7 +241,7 @@ export default function DashboardPage() {
 
       {/* New-coach helper: see what a Live Game report looks like before logging one. */}
       <div style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--text3)' }}>
-        New to the <Link href="/live" style={{ color: 'var(--green3)' }}>Live Game Logger</Link>?{' '}
+        New to the <Link href="/live" style={{ color: 'var(--green3)' }}>Live Tracker</Link>?{' '}
         <Link href="/examples" style={{ color: 'var(--gold)', fontWeight: 600 }}>See example reports →</Link>
       </div>
 
@@ -328,7 +328,7 @@ function Setup({ hasSport, hasGames, hasReport }: { hasSport: boolean; hasGames:
   const steps = [
     { label: 'Account created', done: true },
     { label: 'Sport locked in', done: hasSport },
-    { label: 'Log your first game', done: hasGames, href: '/live', cta: 'Log a game free' },
+    { label: 'Log your first game', done: hasGames, href: '/live', cta: 'Log a game' },
     { label: 'Get your first breakdown', done: hasReport, href: '/live', cta: 'Open the logger' },
   ]
   const doneCount = steps.filter(s => s.done).length

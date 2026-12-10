@@ -31,7 +31,7 @@ export default function ExamplesIndex() {
     <div style={wrap}>
       <div style={inner}>
         <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--gold)', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--gold)', boxShadow: '0 0 0 4px rgba(201,168,76,0.12)' }} /> Live Game Logger · Sample Reports
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--gold)', boxShadow: '0 0 0 4px rgba(201,168,76,0.12)' }} /> Live Tracker · Sample Reports
         </div>
         <h1 style={{ fontSize: 'clamp(26px,5vw,36px)', margin: '0 0 8px', fontWeight: 850, letterSpacing: '-0.02em' }}>What a Live Game report looks like</h1>
         <p style={{ color: 'var(--text3)', fontSize: 14, margin: '0 0 28px', maxWidth: '60ch' }}>
@@ -53,7 +53,7 @@ export default function ExamplesIndex() {
           ))}
         </div>
         <p style={{ marginTop: 26, fontSize: 12, color: 'var(--text3)', borderTop: '1px solid var(--border2)', paddingTop: 16, lineHeight: 1.6 }}>
-          Illustrative samples built from representative game data to show the report format. Your real reports are generated from the plays you log in the Live Game Logger.
+          Illustrative samples built from representative game data to show the report format. Your real reports are generated from the plays you log in the Live Tracker.
         </p>
         <div style={{ marginTop: 20, display: 'flex', gap: 18 }}>
           <Link href="/dashboard" style={{ fontSize: 13, color: 'var(--text3)' }}>← dashboard</Link>
