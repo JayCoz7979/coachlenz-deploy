@@ -18,16 +18,16 @@ function band(efg: number): { color: string } {
 
 export default function PlayerShotSpots({ summary }: { summary: any }) {
   const players: PlayerZones[] = summary?.player_shot_zones || []
-  const card: CSSProperties = { background: '#2e2e2e', borderRadius: 6, padding: '20px 24px', border: '1px solid rgba(255,255,255,0.06)' }
+  const card: CSSProperties = { background: 'var(--bg2)', borderRadius: 6, padding: '20px 24px', border: '1px solid var(--border)' }
   if (!players.length) return null
 
   return (
     <div style={card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: '#f8f6f0', letterSpacing: '0.04em' }}>Player Shot Spots</h3>
-        <span style={{ fontSize: 11, color: '#7a7a6e' }}>where each scorer is hot &amp; cold</span>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '0.04em' }}>Player Shot Spots</h3>
+        <span style={{ fontSize: 11, color: 'var(--text3)' }}>where each scorer is hot &amp; cold</span>
       </div>
-      <div style={{ fontSize: 10, color: '#7a7a6e', margin: '8px 0 12px' }}>
+      <div style={{ fontSize: 10, color: 'var(--text3)', margin: '8px 0 12px' }}>
         Chips are their zones by eFG — red = they shoot it well (take it away), green = weak (make them shoot here). Size = volume.
       </div>
 
@@ -37,8 +37,8 @@ export default function PlayerShotSpots({ summary }: { summary: any }) {
           return (
             <div key={p.jersey} style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
               <div style={{
-                width: 40, height: 40, flexShrink: 0, borderRadius: '50%', background: '#3a3a30',
-                color: '#f0eee6', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                width: 40, height: 40, flexShrink: 0, borderRadius: '50%', background: 'var(--bg3)',
+                color: 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontWeight: 700, fontSize: 14,
               }}>#{p.jersey}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -61,13 +61,13 @@ export default function PlayerShotSpots({ summary }: { summary: any }) {
                     )
                   })}
                 </div>
-                <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 4 }}>{p.shots} shots tracked</div>
+                <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 4 }}>{p.shots} shots tracked</div>
               </div>
             </div>
           )
         })}
       </div>
-      <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 10 }}>Single-camera, jersey-based — only players with a legible number are mapped.</div>
+      <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 10 }}>Single-camera, jersey-based — only players with a legible number are mapped.</div>
     </div>
   )
 }
