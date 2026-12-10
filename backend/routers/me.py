@@ -8,7 +8,7 @@ from backend.models.base import get_db
 from backend.models.user import User
 from backend.models.organization import Organization
 from backend.models.usage import AnalysisUsage, CoachUsageLimit
-from backend.services.auth import get_current_user, get_current_org
+from backend.services.auth import get_current_user, get_current_org, is_platform_admin
 from backend.services.trial import is_trial_active, get_trial_days_remaining, plan_for
 from backend.services.permissions import role_permissions
 from backend.services.usage import month_start
@@ -31,6 +31,9 @@ async def get_me(user: User = Depends(get_current_user), org: Organization = Dep
         "email_verified": user.email_verified,
         "marketing_opt_in": user.marketing_opt_in,
         "avatar_url": user.avatar_url,
+        # Same test as require_admin, so the UI shows platform-admin links (CRM) only
+        # to callers the /admin API will actually serve.
+        "is_platform_admin": is_platform_admin(user, org),
         "organization": {
             "id": str(org.id),
             "name": org.name,

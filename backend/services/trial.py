@@ -58,12 +58,14 @@ def plan_for(org: Organization) -> str:
 
       'paid'  a paying subscription: the full product, including AI film analysis.
       'trial' inside the 14-day trial window.
-      'free'  the permanent FREE tier. The Live Game Logger stays free forever here;
-              AI film analysis (upload + detect) is the paid upgrade.
+      'free'  the permanent FREE tier. The Live Game Logger is a separate $7 one-time unlock
+              (see services/live_tracker.py); AI film analysis (upload + detect) is
+              the paid upgrade.
 
-    An expired, never-paid org lands in 'free', not locked out, because the Live
-    Game Logger is intentionally ungated (see routers/live_game.py). This is what
-    makes live logging the zero-cost acquisition wedge."""
+    An expired, never-paid org lands in 'free', not locked out of the app. The Live
+    Game Logger is gated separately by the $7 one-time Live Tracker entitlement
+    (see routers/live_game.py), not by this plan; past games and reports stay
+    viewable."""
     if (org.stripe_subscription_status or "") in PAID_SUB_STATUSES:
         return "paid"
     if is_trial_active(org):

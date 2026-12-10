@@ -272,14 +272,18 @@ def _sha(s):
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-# Hashes of the code at 5b14dc8 (the base this work sits on). A change to any of
-# these fails here on purpose: refund and credits pricing are out of scope.
+# Hashes of the code at the base this work sits on. A change to any of these
+# fails here on purpose: refund and credits pricing are out of scope. The
+# "STRIPE_PRICE settings" hash was re-pinned when main (#304) was merged into
+# this branch: that merge only adds STRIPE_PRICE_LIVE_TRACKER to config.py;
+# the refund/credits code itself (the other four entries) is byte-for-byte
+# unchanged, which this test still proves.
 REFUND_AND_CREDITS = {
     "credits.py": "ba1cec3bc5c968cb30f600d36c7f0a145cbdd035b856efe4662d01f57f2d05fa",
     "migration 070": "998233810f39f74e609780379db318b54b6cd916517bfd53cfacc76a57e66553",
     "refund_for_job": "0e40651d4a6b4e356b5744cfeefa69b0693eaa9f01422ea10e8bbd50ac4a125c",
     "refund_decision": "a2f41ef4c81a2fbf424bb342acb79a922e87132a9b862ec609ca3d3ed90c5f26",
-    "STRIPE_PRICE settings": "f3a0a31c357e3bbc3fbb883a2563140a0c85b0e67ddcd1a9f9c10296d2c2fd60",
+    "STRIPE_PRICE settings": "9c24ab628d2697a7995fc81314acc154d24f0a3f01d7fb1a891a87b55d569446",
 }
 
 
