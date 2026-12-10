@@ -38,22 +38,22 @@ export default function Book() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col">
-      <header className="border-b border-gray-800 px-6 sm:px-8 py-4 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
+      <header className="border-b px-6 sm:px-8 py-4 flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
         <Link href="/"><img src={logo.src} alt="CoachLenz" style={{ height: 30, width: 'auto' }} /></Link>
         <nav className="flex items-center gap-5">
-          <Link href="/book" className="text-sm text-gray-400 hover:text-gray-100">Book a Free Strategy Call</Link>
-          <Link href="/login" className="text-sm text-gray-400 hover:text-gray-100">Sign in</Link>
+          <Link href="/book" className="text-sm hover:underline" style={{ color: 'var(--text2)' }}>Book a Free Strategy Call</Link>
+          <Link href="/login" className="text-sm hover:underline" style={{ color: 'var(--text2)' }}>Sign in</Link>
         </nav>
       </header>
 
       <main className="flex-1">
         <section className="px-6 sm:px-8 pt-16 pb-8 text-center">
           <div className="max-w-3xl mx-auto">
-            <h1 className="text-3xl sm:text-4xl font-bold mb-4 text-gray-100">
+            <h1 className="text-3xl sm:text-4xl font-bold mb-4" style={{ color: 'var(--text)' }}>
               Book a Free Strategy Call
             </h1>
-            <p className="text-lg text-gray-400">
+            <p className="text-lg" style={{ color: 'var(--text2)' }}>
               A 30-minute call with founder Jason Cosby to talk through your goals and where
               AI can move your business forward.
             </p>
@@ -68,7 +68,7 @@ export default function Book() {
         </section>
       </main>
 
-      <footer className="border-t border-gray-800 px-8 py-4 text-center text-sm text-gray-500">
+      <footer className="border-t px-8 py-4 text-center text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text3)' }}>
         Powered by <a href="https://cosbyaisolutions.com" className="text-brand-400 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
       </footer>
     </div>

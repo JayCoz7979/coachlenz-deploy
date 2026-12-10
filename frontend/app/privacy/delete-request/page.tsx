@@ -40,13 +40,13 @@ export default function PrivacyDeleteRequestPage() {
 
   if (reference) {
     return (
-      <div className="min-h-screen bg-gray-950 px-6 py-16 max-w-2xl mx-auto text-gray-200">
+      <div className="min-h-screen px-6 py-16 max-w-2xl mx-auto" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
         <h1 className="text-2xl font-bold mb-4">Request received</h1>
-        <p className="text-gray-300 mb-4">
+        <p className="mb-4" style={{ color: 'var(--text2)' }}>
           Thank you. We received your request and sent a confirmation to your email. Your reference is:
         </p>
         <p className="font-mono text-brand-400 text-lg mb-6">{reference}</p>
-        <p className="text-gray-400 text-sm">
+        <p className="text-sm" style={{ color: 'var(--text2)' }}>
           To protect students, we verify every request before acting on it, in coordination with the
           school when needed. We’ll email you when it’s complete — most requests are handled within 14 days.
           Questions? <a className="text-brand-400 hover:underline" href="mailto:privacy@coachlenz.com">privacy@coachlenz.com</a>.
@@ -56,9 +56,9 @@ export default function PrivacyDeleteRequestPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 px-6 py-16 max-w-2xl mx-auto text-gray-200">
+    <div className="min-h-screen px-6 py-16 max-w-2xl mx-auto" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <h1 className="text-2xl font-bold mb-2">Student data request</h1>
-      <p className="text-gray-400 text-sm mb-8">
+      <p className="text-sm mb-8" style={{ color: 'var(--text2)' }}>
         A parent, guardian, or eligible student can request access to, or deletion of, a student-athlete’s
         data in CoachLenz. We verify every request before acting on it. You can also email{' '}
         <a className="text-brand-400 hover:underline" href="mailto:privacy@coachlenz.com">privacy@coachlenz.com</a>.
@@ -107,14 +107,14 @@ export default function PrivacyDeleteRequestPage() {
           <textarea className="input" rows={4} value={form.details} onChange={set('details')} />
         </div>
 
-        {error && <p className="text-red-400 text-sm">{error}</p>}
+        {error && <p className="text-sm" style={{ color: 'var(--error)' }}>{error}</p>}
 
         <button type="submit" disabled={submitting} className="btn-primary w-full">
           {submitting ? 'Submitting…' : 'Submit request'}
         </button>
       </form>
 
-      <footer className="mt-12 text-xs text-gray-600">
+      <footer className="mt-12 text-xs" style={{ color: 'var(--text3)' }}>
         Powered by <a href="https://cosbyaisolutions.com" className="text-brand-400 hover:underline">Cosby AI Solutions</a>
       </footer>
     </div>
