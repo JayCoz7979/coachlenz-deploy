@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import anthropic
 
 from backend.config import settings
+from backend.services import model_tiering
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +293,7 @@ async def answer_question(
     ]
     messages = list(history) + [{"role": "user", "content": question}]
 
+    model_tiering.require_ready("report chat")   # bad model setting: the router answers 502
     message = await client.messages.create(
         model=MODEL,
         max_tokens=700,          # 2-4 sentences + a short id list; no essays

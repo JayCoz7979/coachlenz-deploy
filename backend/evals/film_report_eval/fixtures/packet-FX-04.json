@@ -1,0 +1,1072 @@
+{
+ "fixture_id": "FX-04",
+ "sport": "basketball",
+ "synthetic": true,
+ "teams": {
+  "home": "Ridgeview Hawks",
+  "away": "Bayside Mariners"
+ },
+ "film": {
+  "duration_sec": 6300,
+  "has_scoreboard": true,
+  "camera": "single elevated sideline, mostly wide with occasional zoom"
+ },
+ "halftime_sec": 1560,
+ "coverage": {
+  "candidate_batches": 105,
+  "batches_analyzed": 76,
+  "failed_batches": 0,
+  "failed_batch_reasons": [],
+  "dead_time_skipped": 4,
+  "notes": "Batch size 60 s. Batch cap of 80 reached; 25 batches thinned evenly across full film before dead-time pass. Dead-time pass then removed 4 of the remaining batches (halftime, timeout). 76 batches analyzed. Windows not analyzed were left out due to cap."
+ },
+ "scoreboard_reads": [
+  {
+   "t_sec": 120,
+   "home": 0,
+   "away": 0,
+   "clock": "8:00",
+   "period": 1,
+   "legible": true
+  },
+  {
+   "t_sec": 500,
+   "home": 0,
+   "away": 0,
+   "clock": "11:43",
+   "period": 1,
+   "legible": true
+  },
+  {
+   "t_sec": 900,
+   "home": 10,
+   "away": 9,
+   "clock": "6:00",
+   "period": 1,
+   "legible": true
+  },
+  {
+   "t_sec": 1320,
+   "home": 20,
+   "away": 17,
+   "clock": "0:00",
+   "period": 1,
+   "legible": true
+  },
+  {
+   "t_sec": 1500,
+   "home": 20,
+   "away": 17,
+   "clock": "0:00",
+   "period": 1,
+   "legible": true
+  },
+  {
+   "t_sec": 1820,
+   "home": 20,
+   "away": 17,
+   "clock": "11:56",
+   "period": 2,
+   "legible": true
+  },
+  {
+   "t_sec": 3120,
+   "home": 28,
+   "away": 28,
+   "clock": "8:11",
+   "period": 2,
+   "legible": true
+  },
+  {
+   "t_sec": 4280,
+   "home": 35,
+   "away": 33,
+   "clock": "4:53",
+   "period": 2,
+   "legible": true
+  },
+  {
+   "t_sec": 4470,
+   "home": 37,
+   "away": 36,
+   "clock": "4:19",
+   "period": 2,
+   "legible": true
+  },
+  {
+   "t_sec": 5180,
+   "home": 41,
+   "away": 38,
+   "clock": "2:14",
+   "period": 2,
+   "legible": true
+  },
+  {
+   "t_sec": 5580,
+   "home": 41,
+   "away": 38,
+   "clock": "2:14",
+   "period": 2,
+   "legible": true
+  },
+  {
+   "t_sec": 6290,
+   "home": 43,
+   "away": 41,
+   "clock": "0:02",
+   "period": 2,
+   "legible": true
+  }
+ ],
+ "dead_time": [
+  {
+   "start_sec": 1560,
+   "end_sec": 1800,
+   "reason": "halftime, clock 0:00 period 1, teams off court"
+  },
+  {
+   "start_sec": 3100,
+   "end_sec": 3160,
+   "reason": "timeout, clock stopped, teams at benches"
+  }
+ ],
+ "events": [
+  {
+   "t_sec": 120.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "11",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "visual",
+   "score_after": {
+    "home": 0,
+    "away": 0
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 512.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "3",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 2,
+    "away": 0
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 538.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "10",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 2,
+    "away": 0
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 561.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "22",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 2,
+    "away": 0
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 590.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "33",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 2,
+    "away": 2
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 622.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "5",
+   "jersey_legible": true,
+   "shot_zone": "top_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 5,
+    "away": 2
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 655.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "1",
+   "jersey_legible": true,
+   "shot_zone": "corner_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 5,
+    "away": 2
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 684.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "44",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 5,
+    "away": 4
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 715.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "24",
+   "jersey_legible": false,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 5,
+    "away": 4
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 748.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "11",
+   "jersey_legible": true,
+   "shot_zone": "corner_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 8,
+    "away": 4
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 779.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "12",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 8,
+    "away": 4
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 806.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "21",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 8,
+    "away": 6
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 838.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "32",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 10,
+    "away": 6
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 870.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "10",
+   "jersey_legible": true,
+   "shot_zone": "top_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 10,
+    "away": 9
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 902.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "3",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 10,
+    "away": 9
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 931.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "4",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 10,
+    "away": 9
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 960.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "22",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 12,
+    "away": 9
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 995.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "33",
+   "jersey_legible": true,
+   "shot_zone": "short_midrange",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 12,
+    "away": 11
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1028.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "5",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 12,
+    "away": 11
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1054.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "14",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 14,
+    "away": 11
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1090.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "1",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 14,
+    "away": 14
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1122.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "24",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 16,
+    "away": 14
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1155.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "44",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 16,
+    "away": 14
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1188.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "11",
+   "jersey_legible": true,
+   "shot_zone": "top_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 16,
+    "away": 14
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1214.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "12",
+   "jersey_legible": true,
+   "shot_zone": "corner_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 16,
+    "away": 17
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1250.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "3",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 18,
+    "away": 17
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1286.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "10",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 18,
+    "away": 17
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 1309.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "32",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 20,
+    "away": 17
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1500.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "21",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "visual",
+   "score_after": {
+    "home": 20,
+    "away": 17
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1850.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "33",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 20,
+    "away": 19
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 1960.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "22",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 20,
+    "away": 19
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 2070.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "5",
+   "jersey_legible": true,
+   "shot_zone": "corner_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 23,
+    "away": 19
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 2180.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "44",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 23,
+    "away": 21
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 2300.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "1",
+   "jersey_legible": true,
+   "shot_zone": "top_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 23,
+    "away": 24
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 2420.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "3",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 25,
+    "away": 24
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 2560.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "12",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 25,
+    "away": 24
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 2700.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "24",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 28,
+    "away": 24
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 2850.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "21",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 28,
+    "away": 26
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3000.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "32",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 28,
+    "away": 26
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3075.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "4",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 28,
+    "away": 28
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3120.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "",
+   "jersey_legible": false,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual",
+   "score_after": {
+    "home": 28,
+    "away": 28
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 3210.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "5",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 31,
+    "away": 28
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3350.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "44",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 31,
+    "away": 28
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3490.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "14",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 33,
+    "away": 28
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3640.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "1",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 33,
+    "away": 31
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3800.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "11",
+   "jersey_legible": true,
+   "shot_zone": "corner_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 33,
+    "away": 31
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 3950.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "10",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 33,
+    "away": 33
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 4110.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "22",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 35,
+    "away": 33
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 4250.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "33",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 35,
+    "away": 33
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 4500.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "3",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 39,
+    "away": 36
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 4660.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "4",
+   "jersey_legible": true,
+   "shot_zone": "corner_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 39,
+    "away": 36
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 4820.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "24",
+   "jersey_legible": true,
+   "shot_zone": "midrange",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 41,
+    "away": 36
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 4980.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "21",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 41,
+    "away": 38
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 5140.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "32",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 41,
+    "away": 38
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 5300.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "15",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "missed",
+   "result_evidence": "visual",
+   "score_after": {
+    "home": 41,
+    "away": 38
+   },
+   "confidence": "medium"
+  },
+  {
+   "t_sec": 5640.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "12",
+   "jersey_legible": true,
+   "shot_zone": "top_3",
+   "points_attempted": 3,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 41,
+    "away": 41
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 5900.0,
+   "type": "shot",
+   "team": "home",
+   "jersey": "11",
+   "jersey_legible": true,
+   "shot_zone": "paint",
+   "points_attempted": 2,
+   "result": "made",
+   "result_evidence": "score_delta",
+   "score_after": {
+    "home": 43,
+    "away": 41
+   },
+   "confidence": "high"
+  },
+  {
+   "t_sec": 6180.0,
+   "type": "shot",
+   "team": "away",
+   "jersey": "10",
+   "jersey_legible": true,
+   "shot_zone": "wing_3",
+   "points_attempted": 3,
+   "result": "missed",
+   "result_evidence": "visual_rebound",
+   "score_after": {
+    "home": 43,
+    "away": 41
+   },
+   "confidence": "high"
+  }
+ ],
+ "detector_totals": {
+  "shots": 58,
+  "made": 36,
+  "missed": 22,
+  "final_score": {
+   "home": 43,
+   "away": 41
+  }
+ }
+}

@@ -1,0 +1,1339 @@
+{
+ "FX-04": {
+  "full": {
+   "event_counts": {
+    "events_in_scope": 58,
+    "free_throws_after_cleaning": 0,
+    "shots_after_cleaning": 54
+   },
+   "excluded": {
+    "dead_time_event_t_secs": [
+     120.0,
+     1500.0,
+     3120.0,
+     5300.0
+    ],
+    "dead_time_events": 4,
+    "duplicate_t_secs": [],
+    "duplicates_collapsed": 0,
+    "rejected_by_triage": 0
+   },
+   "free_throw_flags": [],
+   "free_throws": {
+    "away": {
+     "attempts": 0,
+     "made": 0
+    },
+    "home": {
+     "attempts": 0,
+     "made": 0
+    }
+   },
+   "last_accepted_scoreboard_read": {
+    "away": 41,
+    "home": 43,
+    "t_sec": 6290
+   },
+   "last_event_score_after": {
+    "away": 41,
+    "home": 43,
+    "t_sec": 6180.0
+   },
+   "player_lines": [
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      655.0,
+      1090.0,
+      2300.0,
+      3640.0
+     ],
+     "jersey": "1",
+     "made": 3,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 5,
+     "evidence_t_secs": [
+      538.0,
+      870.0,
+      1286.0,
+      3950.0,
+      6180.0
+     ],
+     "jersey": "10",
+     "made": 2,
+     "missed": 3,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      779.0,
+      1214.0,
+      2560.0,
+      5640.0
+     ],
+     "jersey": "12",
+     "made": 2,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      806.0,
+      2850.0,
+      4980.0
+     ],
+     "jersey": "21",
+     "made": 3,
+     "missed": 0,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      590.0,
+      995.0,
+      1850.0,
+      4250.0
+     ],
+     "jersey": "33",
+     "made": 3,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      931.0,
+      3075.0,
+      4660.0
+     ],
+     "jersey": "4",
+     "made": 1,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      684.0,
+      1155.0,
+      2180.0,
+      3350.0
+     ],
+     "jersey": "44",
+     "made": 2,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      748.0,
+      1188.0,
+      3800.0,
+      5900.0
+     ],
+     "jersey": "11",
+     "made": 2,
+     "missed": 2,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      1054.0,
+      3490.0
+     ],
+     "jersey": "14",
+     "made": 2,
+     "missed": 0,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      561.0,
+      960.0,
+      1960.0,
+      4110.0
+     ],
+     "jersey": "22",
+     "made": 2,
+     "missed": 2,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      1122.0,
+      2700.0,
+      4820.0
+     ],
+     "jersey": "24",
+     "made": 3,
+     "missed": 0,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 5,
+     "evidence_t_secs": [
+      512.0,
+      902.0,
+      1250.0,
+      2420.0,
+      4500.0
+     ],
+     "jersey": "3",
+     "made": 4,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      838.0,
+      1309.0,
+      3000.0,
+      5140.0
+     ],
+     "jersey": "32",
+     "made": 2,
+     "missed": 2,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      622.0,
+      1028.0,
+      2070.0,
+      3210.0
+     ],
+     "jersey": "5",
+     "made": 3,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    }
+   ],
+   "scope": "full_game",
+   "scoreboard": {
+    "accepted": [
+     {
+      "away": 0,
+      "home": 0,
+      "t_sec": 120
+     },
+     {
+      "away": 9,
+      "home": 10,
+      "t_sec": 900
+     },
+     {
+      "away": 17,
+      "home": 20,
+      "t_sec": 1320
+     },
+     {
+      "away": 28,
+      "home": 28,
+      "t_sec": 3120
+     },
+     {
+      "away": 33,
+      "home": 35,
+      "t_sec": 4280
+     },
+     {
+      "away": 36,
+      "home": 37,
+      "t_sec": 4470
+     },
+     {
+      "away": 38,
+      "home": 41,
+      "t_sec": 5180
+     },
+     {
+      "away": 41,
+      "home": 43,
+      "t_sec": 6290
+     }
+    ],
+    "anomalies": [],
+    "reads_accepted_after_collapse": 8,
+    "reads_legible": 12,
+    "reads_raw": 12
+   },
+   "scoring_runs_8plus": [],
+   "shots_without_legible_jersey": {
+    "away": 0,
+    "home": 1
+   },
+   "team_shooting": [
+    {
+     "attempts": 27,
+     "by_zone": [
+      {
+       "attempts": 4,
+       "made": 2,
+       "missed": 2,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 14,
+       "made": 11,
+       "missed": 3,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 9,
+       "made": 5,
+       "missed": 4,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 18,
+     "missed": 9,
+     "team": "home",
+     "three_attempts": 9,
+     "three_made": 5,
+     "unknown_result": 0
+    },
+    {
+     "attempts": 27,
+     "by_zone": [
+      {
+       "attempts": 5,
+       "made": 1,
+       "missed": 4,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 12,
+       "made": 9,
+       "missed": 3,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 10,
+       "made": 6,
+       "missed": 4,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 16,
+     "missed": 11,
+     "team": "away",
+     "three_attempts": 10,
+     "three_made": 6,
+     "unknown_result": 0
+    }
+   ]
+  },
+  "half": {
+   "event_counts": {
+    "events_in_scope": 29,
+    "free_throws_after_cleaning": 0,
+    "shots_after_cleaning": 27
+   },
+   "excluded": {
+    "dead_time_event_t_secs": [
+     120.0,
+     1500.0
+    ],
+    "dead_time_events": 2,
+    "duplicate_t_secs": [],
+    "duplicates_collapsed": 0,
+    "rejected_by_triage": 0
+   },
+   "free_throw_flags": [],
+   "free_throws": {
+    "away": {
+     "attempts": 0,
+     "made": 0
+    },
+    "home": {
+     "attempts": 0,
+     "made": 0
+    }
+   },
+   "last_accepted_scoreboard_read": {
+    "away": 17,
+    "home": 20,
+    "t_sec": 1320
+   },
+   "last_event_score_after": {
+    "away": 17,
+    "home": 20,
+    "t_sec": 1309.0
+   },
+   "player_lines": [
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      655.0,
+      1090.0
+     ],
+     "jersey": "1",
+     "made": 1,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      538.0,
+      870.0,
+      1286.0
+     ],
+     "jersey": "10",
+     "made": 1,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      779.0,
+      1214.0
+     ],
+     "jersey": "12",
+     "made": 1,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      806.0
+     ],
+     "jersey": "21",
+     "made": 1,
+     "missed": 0,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      590.0,
+      995.0
+     ],
+     "jersey": "33",
+     "made": 2,
+     "missed": 0,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      931.0
+     ],
+     "jersey": "4",
+     "made": 0,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      684.0,
+      1155.0
+     ],
+     "jersey": "44",
+     "made": 1,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      748.0,
+      1188.0
+     ],
+     "jersey": "11",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      1054.0
+     ],
+     "jersey": "14",
+     "made": 1,
+     "missed": 0,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      561.0,
+      960.0
+     ],
+     "jersey": "22",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      1122.0
+     ],
+     "jersey": "24",
+     "made": 1,
+     "missed": 0,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      512.0,
+      902.0,
+      1250.0
+     ],
+     "jersey": "3",
+     "made": 2,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      838.0,
+      1309.0
+     ],
+     "jersey": "32",
+     "made": 2,
+     "missed": 0,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      622.0,
+      1028.0
+     ],
+     "jersey": "5",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    }
+   ],
+   "scope": "first_half_to_1560s",
+   "scoreboard": {
+    "accepted": [
+     {
+      "away": 0,
+      "home": 0,
+      "t_sec": 120
+     },
+     {
+      "away": 9,
+      "home": 10,
+      "t_sec": 900
+     },
+     {
+      "away": 17,
+      "home": 20,
+      "t_sec": 1320
+     }
+    ],
+    "anomalies": [],
+    "reads_accepted_after_collapse": 3,
+    "reads_legible": 5,
+    "reads_raw": 5
+   },
+   "scoring_runs_8plus": [],
+   "shots_without_legible_jersey": {
+    "away": 0,
+    "home": 1
+   },
+   "team_shooting": [
+    {
+     "attempts": 14,
+     "by_zone": [
+      {
+       "attempts": 2,
+       "made": 1,
+       "missed": 1,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 7,
+       "made": 6,
+       "missed": 1,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 5,
+       "made": 2,
+       "missed": 3,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 9,
+     "missed": 5,
+     "team": "home",
+     "three_attempts": 5,
+     "three_made": 2,
+     "unknown_result": 0
+    },
+    {
+     "attempts": 13,
+     "by_zone": [
+      {
+       "attempts": 3,
+       "made": 1,
+       "missed": 2,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 5,
+       "made": 3,
+       "missed": 2,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 5,
+       "made": 3,
+       "missed": 2,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 7,
+     "missed": 6,
+     "team": "away",
+     "three_attempts": 5,
+     "three_made": 3,
+     "unknown_result": 0
+    }
+   ]
+  }
+ },
+ "FX-06": {
+  "full": {
+   "event_counts": {
+    "events_in_scope": 54,
+    "free_throws_after_cleaning": 0,
+    "shots_after_cleaning": 54
+   },
+   "excluded": {
+    "dead_time_event_t_secs": [],
+    "dead_time_events": 0,
+    "duplicate_t_secs": [],
+    "duplicates_collapsed": 0,
+    "rejected_by_triage": 0
+   },
+   "free_throw_flags": [],
+   "free_throws": {
+    "away": {
+     "attempts": 0,
+     "made": 0
+    },
+    "home": {
+     "attempts": 0,
+     "made": 0
+    }
+   },
+   "last_accepted_scoreboard_read": {
+    "away": 55,
+    "home": 61,
+    "t_sec": 5770
+   },
+   "last_event_score_after": {
+    "away": 55,
+    "home": 61,
+    "t_sec": 5741
+   },
+   "player_lines": [
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      588,
+      1902,
+      4648
+     ],
+     "jersey": "1",
+     "made": 0,
+     "missed": 3,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 5,
+     "evidence_t_secs": [
+      71,
+      702,
+      2034,
+      4083,
+      5546
+     ],
+     "jersey": "10",
+     "made": 3,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      429,
+      1384,
+      3688,
+      5438
+     ],
+     "jersey": "12",
+     "made": 1,
+     "missed": 3,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      104,
+      1158,
+      4419
+     ],
+     "jersey": "21",
+     "made": 1,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      931,
+      2511
+     ],
+     "jersey": "30",
+     "made": 0,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      188,
+      3341,
+      5104
+     ],
+     "jersey": "4",
+     "made": 3,
+     "missed": 0,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      1562,
+      3810,
+      5741
+     ],
+     "jersey": "44",
+     "made": 1,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      486,
+      1427,
+      3452,
+      5219
+     ],
+     "jersey": "11",
+     "made": 1,
+     "missed": 3,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      1790,
+      4536
+     ],
+     "jersey": "14",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 5,
+     "evidence_t_secs": [
+      38,
+      874,
+      2141,
+      4206,
+      5718
+     ],
+     "jersey": "22",
+     "made": 1,
+     "missed": 4,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      645,
+      1655,
+      3561,
+      5327
+     ],
+     "jersey": "24",
+     "made": 3,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      377,
+      1488,
+      3947,
+      5652
+     ],
+     "jersey": "3",
+     "made": 2,
+     "missed": 2,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      236,
+      1236,
+      2288,
+      4771
+     ],
+     "jersey": "32",
+     "made": 3,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 4,
+     "evidence_t_secs": [
+      142,
+      1012,
+      2884,
+      4993
+     ],
+     "jersey": "5",
+     "made": 1,
+     "missed": 3,
+     "team": "home",
+     "unknown_result": 0
+    }
+   ],
+   "scope": "full_game",
+   "scoreboard": {
+    "accepted": [
+     {
+      "away": 0,
+      "home": 0,
+      "t_sec": 0
+     },
+     {
+      "away": 7,
+      "home": 8,
+      "t_sec": 600
+     },
+     {
+      "away": 12,
+      "home": 14,
+      "t_sec": 1285
+     },
+     {
+      "away": 14,
+      "home": 16,
+      "t_sec": 1500
+     },
+     {
+      "away": 23,
+      "home": 25,
+      "t_sec": 2050
+     },
+     {
+      "away": 27,
+      "home": 30,
+      "t_sec": 2575
+     },
+     {
+      "away": 33,
+      "home": 39,
+      "t_sec": 3305
+     },
+     {
+      "away": 39,
+      "home": 44,
+      "t_sec": 3950
+     },
+     {
+      "away": 41,
+      "home": 45,
+      "t_sec": 4295
+     },
+     {
+      "away": 47,
+      "home": 51,
+      "t_sec": 5100
+     },
+     {
+      "away": 55,
+      "home": 61,
+      "t_sec": 5770
+     }
+    ],
+    "anomalies": [],
+    "reads_accepted_after_collapse": 11,
+    "reads_legible": 13,
+    "reads_raw": 13
+   },
+   "scoring_runs_8plus": [],
+   "shots_without_legible_jersey": {
+    "away": 3,
+    "home": 1
+   },
+   "team_shooting": [
+    {
+     "attempts": 28,
+     "by_zone": [
+      {
+       "attempts": 6,
+       "made": 2,
+       "missed": 4,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 13,
+       "made": 7,
+       "missed": 6,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 9,
+       "made": 3,
+       "missed": 6,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 12,
+     "missed": 16,
+     "team": "home",
+     "three_attempts": 9,
+     "three_made": 3,
+     "unknown_result": 0
+    },
+    {
+     "attempts": 26,
+     "by_zone": [
+      {
+       "attempts": 5,
+       "made": 1,
+       "missed": 4,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 11,
+       "made": 3,
+       "missed": 8,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 10,
+       "made": 5,
+       "missed": 5,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 9,
+     "missed": 17,
+     "team": "away",
+     "three_attempts": 10,
+     "three_made": 5,
+     "unknown_result": 0
+    }
+   ]
+  },
+  "half": {
+   "event_counts": {
+    "events_in_scope": 31,
+    "free_throws_after_cleaning": 0,
+    "shots_after_cleaning": 31
+   },
+   "excluded": {
+    "dead_time_event_t_secs": [],
+    "dead_time_events": 0,
+    "duplicate_t_secs": [],
+    "duplicates_collapsed": 0,
+    "rejected_by_triage": 0
+   },
+   "free_throw_flags": [],
+   "free_throws": {
+    "away": {
+     "attempts": 0,
+     "made": 0
+    },
+    "home": {
+     "attempts": 0,
+     "made": 0
+    }
+   },
+   "last_accepted_scoreboard_read": {
+    "away": 27,
+    "home": 30,
+    "t_sec": 2575
+   },
+   "last_event_score_after": {
+    "away": 27,
+    "home": 30,
+    "t_sec": 2511
+   },
+   "player_lines": [
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      588,
+      1902
+     ],
+     "jersey": "1",
+     "made": 0,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      71,
+      702,
+      2034
+     ],
+     "jersey": "10",
+     "made": 2,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      429,
+      1384
+     ],
+     "jersey": "12",
+     "made": 1,
+     "missed": 1,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      104,
+      1158
+     ],
+     "jersey": "21",
+     "made": 0,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      931,
+      2511
+     ],
+     "jersey": "30",
+     "made": 0,
+     "missed": 2,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      188
+     ],
+     "jersey": "4",
+     "made": 1,
+     "missed": 0,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      1562
+     ],
+     "jersey": "44",
+     "made": 1,
+     "missed": 0,
+     "team": "away",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      486,
+      1427
+     ],
+     "jersey": "11",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 1,
+     "evidence_t_secs": [
+      1790
+     ],
+     "jersey": "14",
+     "made": 1,
+     "missed": 0,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      38,
+      874,
+      2141
+     ],
+     "jersey": "22",
+     "made": 1,
+     "missed": 2,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      645,
+      1655
+     ],
+     "jersey": "24",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      377,
+      1488
+     ],
+     "jersey": "3",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 3,
+     "evidence_t_secs": [
+      236,
+      1236,
+      2288
+     ],
+     "jersey": "32",
+     "made": 2,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    },
+    {
+     "attempts": 2,
+     "evidence_t_secs": [
+      142,
+      1012
+     ],
+     "jersey": "5",
+     "made": 1,
+     "missed": 1,
+     "team": "home",
+     "unknown_result": 0
+    }
+   ],
+   "scope": "first_half_to_2580s",
+   "scoreboard": {
+    "accepted": [
+     {
+      "away": 0,
+      "home": 0,
+      "t_sec": 0
+     },
+     {
+      "away": 7,
+      "home": 8,
+      "t_sec": 600
+     },
+     {
+      "away": 12,
+      "home": 14,
+      "t_sec": 1285
+     },
+     {
+      "away": 14,
+      "home": 16,
+      "t_sec": 1500
+     },
+     {
+      "away": 23,
+      "home": 25,
+      "t_sec": 2050
+     },
+     {
+      "away": 27,
+      "home": 30,
+      "t_sec": 2575
+     }
+    ],
+    "anomalies": [],
+    "reads_accepted_after_collapse": 6,
+    "reads_legible": 6,
+    "reads_raw": 6
+   },
+   "scoring_runs_8plus": [],
+   "shots_without_legible_jersey": {
+    "away": 2,
+    "home": 1
+   },
+   "team_shooting": [
+    {
+     "attempts": 16,
+     "by_zone": [
+      {
+       "attempts": 3,
+       "made": 1,
+       "missed": 2,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 8,
+       "made": 5,
+       "missed": 3,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 5,
+       "made": 2,
+       "missed": 3,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 8,
+     "missed": 8,
+     "team": "home",
+     "three_attempts": 5,
+     "three_made": 2,
+     "unknown_result": 0
+    },
+    {
+     "attempts": 15,
+     "by_zone": [
+      {
+       "attempts": 3,
+       "made": 1,
+       "missed": 2,
+       "unknown_result": 0,
+       "zone": "midrange"
+      },
+      {
+       "attempts": 6,
+       "made": 1,
+       "missed": 5,
+       "unknown_result": 0,
+       "zone": "paint"
+      },
+      {
+       "attempts": 6,
+       "made": 3,
+       "missed": 3,
+       "unknown_result": 0,
+       "zone": "three"
+      }
+     ],
+     "made": 5,
+     "missed": 10,
+     "team": "away",
+     "three_attempts": 6,
+     "three_made": 3,
+     "unknown_result": 0
+    }
+   ]
+  }
+ }
+}

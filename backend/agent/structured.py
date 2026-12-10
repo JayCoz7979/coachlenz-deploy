@@ -11,6 +11,7 @@ from typing import Any, Dict
 from pydantic import BaseModel, ValidationError
 
 from backend.config import settings
+from backend.services import model_tiering
 
 AGENT_MODEL = "claude-sonnet-4-6"
 _PROMPT = (pathlib.Path(__file__).parent / "prompts" / "health_summarizer.md").read_text(encoding="utf-8")
@@ -52,6 +53,7 @@ async def summarize_account_health(inputs: Dict[str, Any]) -> Dict[str, Any]:
     import anthropic
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
     try:
+        model_tiering.require_ready("account health summary")   # caught below: never raises
         resp = await client.messages.create(
             model=AGENT_MODEL, max_tokens=700,
             system=[{"type": "text", "text": _PROMPT, "cache_control": {"type": "ephemeral"}}],

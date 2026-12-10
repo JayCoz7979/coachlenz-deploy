@@ -24,6 +24,7 @@ from backend.models.base import AsyncSessionLocal
 from backend.services.vision_tokens import (
     SONNET_MAX_LONG_EDGE, fitted_size, vision_scale_filter,
 )
+from backend.services import compact_detect, model_tiering, vision_tokens
 from backend.models.event import Event
 from backend.models.analysis_run import AnalysisRunArchive, ARCHIVE_EVENT_COLUMNS
 from backend.models.game import Game
@@ -58,7 +59,7 @@ CLUSTER_GAP_SECONDS = 1.5  # new — snap-aware frame clustering
 # Skip the first N seconds (avoids intro graphics / countdown clocks)
 SKIP_START_SECONDS = 5
 # Bumped on each detection-pipeline change so the DB agent log proves which code ran.
-CODE_VERSION = "multipass-v30-cost-cuts"
+CODE_VERSION = "multipass-v32-waste-cuts"
 
 def _serialize_event(ev: "Event") -> dict:
     """Snapshot an Event's data columns into a JSON-safe dict for archiving."""
@@ -101,6 +102,9 @@ HAIKU_SCOREBOARD_MODEL = "claude-haiku-4-5"
 # whole segment's plays vanish from the paid breakdown. 8192 covers a dense window;
 # truncation is now also logged (see _vision_json) so it is never silent again.
 DETECT_MAX_TOKENS = 8192
+# Scoreboard crops sent to a high-res scoreboard model with SCOREBOARD_CROP_HIRES
+# on are enlarged this many times before the high-res fit (_overlay_crops_hires).
+HIRES_CROP_UPSCALE = 2
 # Per-request ceiling on vision calls. Without an explicit timeout a black-holed
 # network call parks a batch coroutine indefinitely while the job heartbeat keeps
 # renewing the lock — so the watchdog never reclaims it and the job hangs with no
@@ -115,11 +119,12 @@ DETECT_MAX_RETRIES = 2
 # Haiku 4.5's short-prompt rate applies: a scoreboard read is a few thousand
 # tokens, far under any long-context cliff. Batch API calls are half of these
 # rates; _cost_summary applies that only to tokens actually submitted as a batch.
-MODEL_PRICING = {
-    "claude-sonnet-4-6": {"in": 3.0, "out": 15.0, "cache_w": 3.75, "cache_r": 0.30},
-    "claude-opus-4-8":   {"in": 5.0, "out": 25.0, "cache_w": 6.25, "cache_r": 0.50},
-    "claude-haiku-4-5":  {"in": 1.0, "out": 5.0,  "cache_w": 1.25, "cache_r": 0.10},
-}
+# Built from backend/evals/film_model_eval/pricing.py (one price table for the
+# meter, analysis_cogs.py and the eval) for every allowlisted model, short-prompt
+# rate. Haiku 5.5's long-prompt rate (over 100k prompt tokens) is applied per
+# request in _track_usage/_cost_summary. Same numbers as before for 4.x:
+# Sonnet 4.6 3/15/3.75/0.30, Opus 4.8 5/25/6.25/0.50, Haiku 4.5 1/5/1.25/0.10.
+MODEL_PRICING = {m: model_tiering.meter_rates(m) for m in model_tiering.PRODUCTION_ALLOWLIST}
 # Message Batches API: how many requests go in one submission. A batch is capped
 # at 256 MB; a window with a full frame plus two score crops is a few MB, so 40
 # stays well under the cap. The 50% discount is on input and output (and stacks
@@ -1045,6 +1050,12 @@ class AiDetectWorker(BaseWorker):
                 # its flag is on.
                 self._use_batch_api = False
                 self._scoreboard_haiku = False
+                # Chunk 3 waste cuts, both off unless their admin flag is on.
+                self._compact_json = False
+                self._verify_shared_prefix = False
+                self._report_computed_stats = False   # read here only to log it (L2)
+                self._compact_problems = {}   # per-run count of repaired compact replies (reset each run)
+                next_flags = {}
                 deadtime_on = bool(settings.DETECT_DEADTIME_SKIP)
                 fill_cap = bool(settings.DETECT_DEADTIME_FILL_CAP)
                 try:
@@ -1056,6 +1067,14 @@ class AiDetectWorker(BaseWorker):
                             db, "detect_deadtime_fill_cap")
                         self._scoreboard_haiku = await feature_flags.is_enabled(
                             db, "scoreboard_haiku")
+                        next_flags = {k: await feature_flags.is_enabled(db, k)
+                                      for k in model_tiering.NEXT_FLAGS}
+                        self._compact_json = await feature_flags.is_enabled(
+                            db, "detect_compact_json")
+                        self._verify_shared_prefix = await feature_flags.is_enabled(
+                            db, "detect_verify_shared_prefix")
+                        self._report_computed_stats = await feature_flags.is_enabled(
+                            db, "report_computed_stats")
                         if not getattr(self, "_multipass", False):
                             self._use_batch_api = await feature_flags.is_enabled(
                                 db, "detect_batch_api")
@@ -1064,8 +1083,26 @@ class AiDetectWorker(BaseWorker):
                     deadtime_on = bool(settings.DETECT_DEADTIME_SKIP)
                     fill_cap = bool(settings.DETECT_DEADTIME_FILL_CAP)
                     self._scoreboard_haiku = bool(settings.DETECT_SCOREBOARD_HAIKU)
+                    next_flags = model_tiering.env_flags(settings)
+                    self._compact_json = bool(getattr(settings, "DETECT_COMPACT_JSON", False))
+                    self._verify_shared_prefix = bool(getattr(settings, "DETECT_VERIFY_SHARED_PREFIX", False))
+                    self._report_computed_stats = bool(getattr(settings, "REPORT_COMPUTED_STATS", False))
                     if not getattr(self, "_multipass", False):
                         self._use_batch_api = bool(settings.DETECT_USE_BATCH_API)
+                # A bad model setting no longer stops every service at boot
+                # (config._check_models); it stops this run here instead.
+                if model_tiering.STARTUP_PROBLEM:
+                    model_tiering.require_valid_settings(settings)
+                # Next-model flags: read once above, fixed for the whole run.
+                self._run_models = model_tiering.resolve_run_models(settings, next_flags)
+                if any(next_flags.values()):
+                    await log_agent_action(
+                        game_id=game_id, organization_id=str(org_id), job_id=job_id,
+                        phase="vision_analysis", level="info",
+                        action="Using the next models for part of this breakdown",
+                        reason="An admin turned on one or more next-model flags; every other "
+                               "stage uses today's model.",
+                        detail=self._model_record())
 
                 # ── Scoreboard probe (one cheap call) ──────────────────────
                 # Decide ONCE whether this film has a visible score bug. If not, the
@@ -1749,7 +1786,7 @@ class AiDetectWorker(BaseWorker):
                 # P1a observability: how much of this run went to the Opus verify pass
                 # (the dominant deep-mode cost). Lets Instinct tune the verify threshold
                 # against recall with a real number instead of guessing.
-                _opus = (cost.get("models", {}).get(VERIFY_MODEL, {}) or {})
+                _opus = (cost.get("models", {}).get(self._model("verify"), {}) or {})
                 opus_cost_share = (round((_opus.get("cost_usd") or 0) / cost["total_usd"], 3)
                                    if cost.get("total_usd") else 0.0)
                 elapsed = round(time.monotonic() - getattr(self, "_t0", time.monotonic()), 1)
@@ -1777,7 +1814,8 @@ class AiDetectWorker(BaseWorker):
                             "segment": ([int(seg_start), int(seg_end)] if seg_start is not None else None),
                             "film_height": getattr(game, "film_height", None),
                             "film_width": getattr(game, "film_width", None),
-                            "has_scoreboard": getattr(self, "_has_scoreboard", True)},
+                            "has_scoreboard": getattr(self, "_has_scoreboard", True),
+                            **self._model_record()},
                 )
 
         except Exception as e:
@@ -2096,6 +2134,32 @@ class AiDetectWorker(BaseWorker):
             blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
         return blocks
 
+    def _overlay_crops_hires(self, img, frame_no: int) -> list:
+        """Score-bug crops for a high-res scoreboard model, only with
+        SCOREBOARD_CROP_HIRES on: the same lower and upper regions, enlarged
+        HIRES_CROP_UPSCALE times, then fitted to the high-res tier (long edge
+        2576 px, 4784 visual tokens). The frames are extracted at 1568 px, so
+        the enlargement adds no detail the source lacks; it only lets the model
+        look at the digits at a larger size. Real extra detail needs a
+        higher-resolution source frame. Same labels and layout as _overlay_crops."""
+        import io
+        from PIL import Image
+        edge, toks = vision_tokens.tier_limits(vision_tokens.HIGH_RES_TIER)
+        blocks: list = []
+        w, h = img.size
+        regions = [("lower", (0, int(h * 0.74), w, h)), ("upper", (0, 0, w, int(h * 0.16)))]
+        for label, box in regions:
+            crop = img.crop(box)
+            big = (crop.size[0] * HIRES_CROP_UPSCALE, crop.size[1] * HIRES_CROP_UPSCALE)
+            tw, th = fitted_size(big[0], big[1], edge, toks)
+            out = crop.resize((tw, th), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            out.save(buf, format="JPEG", quality=90)
+            data = base64.standard_b64encode(buf.getvalue()).decode()
+            blocks.append({"type": "text", "text": f"Frame {frame_no} {label} score/overlay crop:"})
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
+        return blocks
+
     def _overlay_crop_blocks(self, path: str, frame_no: int) -> list:
         """The two score-bug crops (upper + lower) for one frame. These exist only
         to read a broadcast score graphic, so they are skipped entirely on film
@@ -2104,6 +2168,11 @@ class AiDetectWorker(BaseWorker):
             from PIL import Image
             img = Image.open(path).convert("RGB")
             try:
+                tier = vision_tokens.send_tier(
+                    self._scoreboard_model(),
+                    hires_opt_in=bool(getattr(settings, "SCOREBOARD_CROP_HIRES", False)))
+                if tier == vision_tokens.HIGH_RES_TIER:
+                    return self._overlay_crops_hires(img, frame_no)
                 return self._overlay_crops(img, frame_no)
             finally:
                 img.close()
@@ -2198,10 +2267,15 @@ class AiDetectWorker(BaseWorker):
         except asyncio.TimeoutError:
             proc.kill(); await proc.communicate(); return False
 
-    def _player_crop_blocks(self, path: str, label: str) -> list:
+    def _player_crop_blocks(self, path: str, label: str, fit_for: Optional[str] = None) -> list:
         """From a high-res frame, drop the sky + near foreground and split the player
         band into two overlapping left/right tiles (the center is covered by both).
-        The high-res extraction carries the detail; tiling puts the jersey on more pixels."""
+        The high-res extraction carries the detail; tiling puts the jersey on more pixels.
+
+        ``fit_for`` (the jersey pass) names the model the tiles go to. A standard-tier
+        model, or no model (the grade pass), gets the tiles unresized, exactly as
+        before. A high-res model gets them fitted to the standard tier, the pixels
+        Sonnet 4.6 sees today, unless JERSEY_TILE_HIRES opts in to the high-res tier."""
         blocks = []
         try:
             import io
@@ -2218,6 +2292,14 @@ class AiDetectWorker(BaseWorker):
                 # NO upscale: the model downsamples to ~1568px anyway, so upscaling
                 # only burns memory (this OOM-killed the worker) for zero added detail.
                 # The tile already zooms the jersey; the high-res extraction carries the detail.
+                if fit_for and vision_tokens.model_tier(fit_for) == vision_tokens.HIGH_RES_TIER:
+                    edge, toks = vision_tokens.tier_limits(vision_tokens.send_tier(
+                        fit_for, hires_opt_in=bool(getattr(settings, "JERSEY_TILE_HIRES", False))))
+                    tw, th = fitted_size(crop.size[0], crop.size[1], edge, toks)
+                    if (tw, th) != crop.size:
+                        resized = crop.resize((tw, th), Image.Resampling.LANCZOS)
+                        crop.close()
+                        crop = resized
                 buf = io.BytesIO()
                 crop.save(buf, format="JPEG", quality=90)
                 crop.close()
@@ -2287,8 +2369,8 @@ class AiDetectWorker(BaseWorker):
                                             "formation", "personnel", "coverage")}
             gprompt = GRADE_PROMPT
         content.append({"type": "text", "text": "PLAY CONTEXT:\n" + json.dumps(ctx, default=str)})
-        return await self._vision_json(client, GRADE_MODEL, content, max_tokens=1024,
-                                       system=self._cached_system(gprompt)), got
+        return await self._vision_json(client, self._model("grade"), content, max_tokens=1024,
+                                       system=self._cached_system(gprompt), stage="grade"), got
 
     @staticmethod
     def _apply_grade(play: dict, resp: dict) -> bool:
@@ -2394,12 +2476,13 @@ class AiDetectWorker(BaseWorker):
             when = float(ts) - JERSEY_LEAD + fi * JERSEY_FRAME_STRIDE
             if await self._extract_hires_frame(video_source, when, fp):
                 content.append({"type": "text", "text": f"Moment {fi + 1}:"})
-                content.extend(self._player_crop_blocks(fp, f"Moment {fi + 1}"))
+                content.extend(self._player_crop_blocks(fp, f"Moment {fi + 1}",
+                                                        fit_for=self._model("jersey")))
                 got += 1
         if not got:
             return {}, 0
-        return await self._vision_json(client, DETECT_MODEL, content, max_tokens=1024,
-                                       system=self._cached_system(JERSEY_PROMPT)), got
+        return await self._vision_json(client, self._model("jersey"), content, max_tokens=1024,
+                                       system=self._cached_system(JERSEY_PROMPT), stage="jersey"), got
 
     async def _read_jerseys(self, video_source: str, plays: list, game_id, org_id, job_id) -> int:
         """EAGLE EYE pass: re-read jerseys off high-res player crops for up to
@@ -2504,11 +2587,98 @@ class AiDetectWorker(BaseWorker):
         return val
 
     def _scoreboard_model(self) -> str:
-        """Sonnet unless the scoreboard_haiku flag is on for this run."""
+        """Sonnet unless a flag says otherwise for this run. scoreboard_model_next
+        (the next scoreboard model) wins over scoreboard_haiku."""
+        nxt = self._run_model_map().get("scoreboard_next")
+        if nxt:
+            return nxt
         if getattr(self, "_scoreboard_haiku", False):
             return HAIKU_SCOREBOARD_MODEL
         name = (getattr(settings, "DETECT_SCOREBOARD_MODEL", "") or "").strip()
         return name or DETECT_MODEL
+
+    def _scoreboard_fallback_model(self) -> str:
+        """The one model a scoreboard read is retried on (Malcolm addendum 5).
+
+        A fast scoreboard read (Haiku, or SCOREBOARD_MODEL_NEXT_ID) is re-read once
+        on this model when its reply is not valid JSON, or, with
+        scoreboard_model_next on, when the slice fails the score-delta check.
+        It is DETECT_SCOREBOARD_MODEL when that setting is set, otherwise the
+        module constant DETECT_MODEL (claude-sonnet-4-6). It never follows
+        detect_model_next, so turning on the next detection model does not move
+        the retry. model_tiering.resolve_run_models()["scoreboard_sonnet"]
+        resolves the same value from settings, and the run's model record logs
+        it as scoreboard_fallback_model. When the read model is already this
+        model, there is no retry.
+        """
+        name = (getattr(settings, "DETECT_SCOREBOARD_MODEL", "") or "").strip()
+        return name or DETECT_MODEL
+
+    # ── per-stage models (film eval chunk 2) ────────────────────────────────
+    def _run_model_map(self) -> dict:
+        m = getattr(self, "_run_models", None)
+        if m is None:
+            m = model_tiering.resolve_run_models(settings, {})   # flags off: today's ids
+        return m
+
+    def _model(self, stage: str) -> str:
+        """Model id for a stage this run. Flags off: today's module constants."""
+        return self._run_model_map()[stage]
+
+    def _model_record(self) -> dict:
+        """What the agent log and cost block record about this run's models."""
+        m = self._run_model_map()
+        return {"model_flags": dict(m.get("flags") or {}),
+                "stage_models": {k: m[k] for k in ("detect", "jersey", "verify", "grade")},
+                "scoreboard_model": self._scoreboard_model(),
+                "scoreboard_fallback_model": self._scoreboard_fallback_model(),
+                # Chunk 3 waste-cut flags as this run read them (review fix L2), and
+                # how many messy compact replies were repaired (chunk 4).
+                "waste_cut_flags": {
+                    "detect_compact_json": bool(getattr(self, "_compact_json", False)),
+                    "detect_verify_shared_prefix": bool(getattr(self, "_verify_shared_prefix", False)),
+                    "report_computed_stats": bool(getattr(self, "_report_computed_stats", False)),
+                },
+                "compact_repairs": dict(getattr(self, "_compact_problems", None) or {})}
+
+    def _request_kwargs(self, model: str, max_tokens: int, content: list,
+                        system: Optional[list], stage: Optional[str]) -> dict:
+        """messages.create kwargs. For 4.x models: exactly today's
+        model / max_tokens / messages / system. For 5.x: thinking and effort go in
+        extra_body (the pinned SDK 0.40 has no named argument for them) and
+        max_tokens gets thinking headroom (model_tiering.request_fields)."""
+        extra, mt = model_tiering.request_fields(model, stage, settings, max_tokens)
+        kwargs = dict(model=model, max_tokens=mt,
+                      messages=[{"role": "user", "content": content}])
+        if system:
+            kwargs["system"] = system
+        if extra:
+            kwargs["extra_body"] = extra
+        return kwargs
+
+    def _batch_params(self, model: str, max_tokens: int, content: list, system, stage: str) -> dict:
+        """Message Batches params. 4.x: today's dict. 5.x: thinking and effort inline."""
+        extra, mt = model_tiering.request_fields(model, stage, settings, max_tokens)
+        ttl = (getattr(settings, "DETECT_BATCH_CACHE_TTL", "5m") or "5m").strip()
+        if ttl == "1h":
+            # Batches run longer than 5 minutes, so a 5-minute cache entry often
+            # expires before the next request of the same batch (or the verify
+            # batch) reads it. Default "5m" sends no ttl key: today's bytes.
+            system = self._ttl_blocks(system, ttl)
+            content = self._ttl_blocks(content, ttl)
+        params = {"model": model, "max_tokens": mt, "system": system,
+                  "messages": [{"role": "user", "content": content}]}
+        params.update(extra)
+        return params
+
+    @staticmethod
+    def _ttl_blocks(blocks, ttl: str):
+        """Copy of ``blocks`` with ``ttl`` added to every cache_control (DETECT_BATCH_CACHE_TTL)."""
+        if not isinstance(blocks, list):
+            return blocks
+        return [{**b, "cache_control": {**b["cache_control"], "ttl": ttl}}
+                if isinstance(b, dict) and isinstance(b.get("cache_control"), dict) else b
+                for b in blocks]
 
     def _record_vision_checked(self, model: str, response, *, batch: bool = False):
         self._track_usage(model, getattr(response, "usage", None), batch=batch)
@@ -2518,25 +2688,65 @@ class AiDetectWorker(BaseWorker):
         return self._loads_object(self._first_text(response))
 
     async def _vision_json_checked(self, client, model: str, content: list, max_tokens: int = 4096,
-                                   system: Optional[list] = None):
-        kwargs = dict(model=model, max_tokens=max_tokens,
-                      messages=[{"role": "user", "content": content}])
-        if system:
-            kwargs["system"] = system
+                                   system: Optional[list] = None, stage: Optional[str] = None):
+        kwargs = self._request_kwargs(model, max_tokens, content, system, stage)
         response = await client.messages.create(**kwargs)
         return self._record_vision_checked(model, response)
 
-    async def _scoreboard_call(self, client, content: list, max_tokens: int, system) -> dict:
-        """Scoreboard read. Default model is Sonnet. A Haiku reply that is not
-        valid JSON is retried once on Sonnet."""
+    async def _scoreboard_call(self, client, content: list, max_tokens: int, system,
+                               batch: Optional[list] = None) -> dict:
+        """Scoreboard read. Default model is Sonnet. A fast-model reply that is not
+        valid JSON is retried once on Sonnet. With scoreboard_model_next on and a
+        timeline ``batch`` given, a slice whose reads fail the score-delta check is
+        also re-read once on Sonnet (_needs_reconcile_reread)."""
         model = self._scoreboard_model()
+        fallback = self._scoreboard_fallback_model()
         parsed, ok = await self._vision_json_checked(
-            client, model, content, max_tokens=max_tokens, system=system)
-        if ok or model == DETECT_MODEL:
+            client, model, content, max_tokens=max_tokens, system=system, stage="scoreboard")
+        if model == fallback:
             return parsed
-        logger.warning("[ai_detect] Haiku scoreboard read was not valid JSON; retrying on Sonnet")
+        if not ok:
+            logger.warning(f"[ai_detect] fast scoreboard read was not valid JSON; retrying on {fallback}")
+        elif batch is not None and self._needs_reconcile_reread(batch, parsed):
+            logger.warning(f"[ai_detect] scoreboard slice failed the score-delta check; re-reading on {fallback}")
+        else:
+            return parsed
         parsed, _ok = await self._vision_json_checked(
-            client, DETECT_MODEL, content, max_tokens=max_tokens, system=system)
+            client, fallback, content, max_tokens=max_tokens, system=system, stage="scoreboard")
+        return parsed
+
+    def _needs_reconcile_reread(self, batch, parsed: dict) -> bool:
+        """True when the next scoreboard model is on and this slice's reads break
+        the score-delta rules (score_reconcile.slice_fails_reconciliation). Only the
+        scoreboard_model_next path re-reads, so today's Sonnet and Haiku runs
+        behave exactly as before."""
+        if not self._run_model_map().get("scoreboard_next"):
+            return False
+        from backend.services import score_reconcile
+        return score_reconcile.slice_fails_reconciliation(self._timeline_local(batch, parsed))
+
+    def _detect_system(self, prompt: str, sport: str) -> str:
+        """System text for a detect call: team colors + the detect prompt, plus the
+        compact-output addendum when detect_compact_json is on. Off: today's text."""
+        text = getattr(self, "_team_context", "") + prompt
+        if getattr(self, "_compact_json", False):
+            text += compact_detect.addendum(sport)
+        return text
+
+    def _decode_detect(self, parsed, sport: str):
+        """Compact reply back to today's verbose dict (detect_compact_json). Off: unchanged."""
+        if getattr(self, "_compact_json", False):
+            out, problems = compact_detect.decode_with_report(parsed, sport)
+            if problems:
+                # A messy compact reply was repaired. Count it for the run's cost log
+                # and say so, so a format problem on real film is visible (chunk 4).
+                book = getattr(self, "_compact_problems", None)
+                if book is None:
+                    book = self._compact_problems = {}
+                for k, n in problems.items():
+                    book[k] = book.get(k, 0) + n
+                logger.warning(f"[ai_detect] compact JSON reply repaired: {problems}")
+            return out
         return parsed
 
     @staticmethod
@@ -2571,14 +2781,12 @@ class AiDetectWorker(BaseWorker):
         return self._parse_json(self._first_text(response))
 
     async def _vision_json(self, client, model: str, content: list, max_tokens: int = 4096,
-                           system: Optional[list] = None) -> dict:
+                           system: Optional[list] = None, stage: Optional[str] = None) -> dict:
         """One vision call -> parsed JSON dict ({} on parse failure). Static prompt
         text goes in `system` (cached); the frames + any per-play dynamic text go in
-        `content` (the user message)."""
-        kwargs = dict(model=model, max_tokens=max_tokens,
-                      messages=[{"role": "user", "content": content}])
-        if system:
-            kwargs["system"] = system
+        `content` (the user message). ``stage`` picks the effort and thinking a
+        5.x model gets; 4.x requests are unchanged."""
+        kwargs = self._request_kwargs(model, max_tokens, content, system, stage)
         response = await client.messages.create(**kwargs)
         # stop_reason == max_tokens is logged in _record_vision_response, not swallowed.
         return self._record_vision_response(model, response)
@@ -2634,6 +2842,14 @@ class AiDetectWorker(BaseWorker):
             d["batch_out"] += n_out
             d["batch_cache_w"] += n_cw
             d["batch_cache_r"] += n_cr
+        # Haiku 5.5 bills a request over 100k prompt tokens at its long-prompt rate.
+        # Only models with that tier get these counters, so 4.x books keep their shape.
+        thr = model_tiering.long_prompt_threshold(model)
+        if thr is not None and (n_in + n_cw + n_cr) > thr:
+            for key, n in (("in", n_in), ("out", n_out), ("cache_w", n_cw), ("cache_r", n_cr)):
+                d[f"long_{key}"] = d.get(f"long_{key}", 0) + n
+                if batch:
+                    d[f"long_batch_{key}"] = d.get(f"long_batch_{key}", 0) + n
 
     def _cost_summary(self) -> dict:
         """Turn accumulated usage into a $ breakdown per model + total. Token counts
@@ -2642,7 +2858,11 @@ class AiDetectWorker(BaseWorker):
         book = getattr(self, "_usage", None) or {}
         models, total = {}, 0.0
         for model, d in book.items():
-            p = MODEL_PRICING.get(model, MODEL_PRICING["claude-sonnet-4-6"])
+            # One price table (pricing.py via model_tiering). An unknown model is
+            # logged as an error and priced at the most expensive allowlisted rate.
+            # Haiku 5.5 long prompts (over 100k tokens in one request) are counted in
+            # long_* by _track_usage and priced at the long-prompt rate.
+            p = model_tiering.meter_rates(model)
 
             def _line(total_n, batch_n, rate):
                 batch_n = min(batch_n, total_n)
@@ -2652,6 +2872,12 @@ class AiDetectWorker(BaseWorker):
                     + _line(d["out"], d.get("batch_out", 0), p["out"])
                     + _line(d["cache_w"], d.get("batch_cache_w", 0), p["cache_w"])
                     + _line(d["cache_r"], d.get("batch_cache_r", 0), p["cache_r"])) / 1_000_000
+            if d.get("long_in") or d.get("long_out") or d.get("long_cache_w") or d.get("long_cache_r"):
+                lp = model_tiering.meter_rates(
+                    model, prompt_tokens=(model_tiering.long_prompt_threshold(model) or 0) + 1)
+                for key, rate in (("in", "in"), ("out", "out"), ("cache_w", "cache_w"), ("cache_r", "cache_r")):
+                    n_long, n_long_b = d.get(f"long_{key}", 0), d.get(f"long_batch_{key}", 0)
+                    cost += (_line(n_long, n_long_b, lp[rate]) - _line(n_long, n_long_b, p[rate])) / 1_000_000
             total += cost
             models[model] = {**d, "cost_usd": round(cost, 4)}
         return {"models": models, "total_usd": round(total, 4)}
@@ -2746,24 +2972,11 @@ class AiDetectWorker(BaseWorker):
                 try:
                     v = await self._scoreboard_call(
                         client, content, max_tokens=600,
-                        system=self._cached_system(prompt))
+                        system=self._cached_system(prompt), batch=batch)
                 except Exception as e:
                     logger.warning(f"[ai_detect] score-timeline batch failed: {e}")
                     return
-                local = []
-                for r in (v.get("reads") or []):
-                    if not isinstance(r, dict):
-                        continue
-                    fr = r.get("frame")
-                    if not (isinstance(fr, (int, float)) and 1 <= int(fr) <= len(batch)):
-                        continue
-                    local.append({
-                        "t": float(round(batch[int(fr) - 1][1])),
-                        "home": r.get("home"), "away": r.get("away"),
-                        "clock": r.get("clock"),
-                        "clock_running": r.get("clock_running"),
-                        "conf": r.get("conf", 1.0),
-                    })
+                local = self._timeline_local(batch, v)
                 # Single extend, no await between build and extend: safe under the gather.
                 self._bb_score_reads.extend(local)
 
@@ -2835,12 +3048,9 @@ class AiDetectWorker(BaseWorker):
             content = self._with_cache(content)
         return {
             "custom_id": custom_id,
-            "params": {
-                "model": DETECT_MODEL,
-                "max_tokens": DETECT_MAX_TOKENS,
-                "system": self._cached_system(getattr(self, "_team_context", "") + prompt),
-                "messages": [{"role": "user", "content": content}],
-            },
+            "params": self._batch_params(
+                self._model("detect"), DETECT_MAX_TOKENS, content,
+                self._cached_system(self._detect_system(prompt, sport)), "detect"),
         }
 
     async def _analyze_fast_via_batch_api(self, batches, sport, game_id, org_id, job_id):
@@ -2858,7 +3068,7 @@ class AiDetectWorker(BaseWorker):
             action=f"Queued {len(requests)} parts of the film on the half-price batch",
             reason="The Batch API bills these reads at half the live rate. I wait for the "
                    "batch to finish, then save the plays the same way as a live run.",
-            detail={"requests": len(requests), "model": DETECT_MODEL},
+            detail={"requests": len(requests), "model": self._model("detect")},
         )
         async with anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                                             timeout=DETECT_TIMEOUT_S, max_retries=0) as client:
@@ -2878,7 +3088,8 @@ class AiDetectWorker(BaseWorker):
                         detail={"batch": i + 1},
                     )
                     continue
-                parsed = self._record_vision_response(DETECT_MODEL, item.result.message, batch=True)
+                parsed = self._record_vision_response(self._model("detect"), item.result.message, batch=True)
+                parsed = self._decode_detect(parsed, sport)
                 plays = parsed.get("plays", []) or []
                 if sport == "basketball":
                     self._collect_score_reads(parsed.get("score_reads"), batch)
@@ -2907,14 +3118,16 @@ class AiDetectWorker(BaseWorker):
                        for si, p in shots]
             user = "Re-check made/miss for these shots (index = i):\n" + json.dumps(listing, default=str)
             frames = self._with_cache(self._frame_content(batches[i]))
+            if getattr(self, "_verify_shared_prefix", False):
+                # Same prefix as the detect request (see _fast_bb_result_verify).
+                system = self._cached_system(self._detect_system(DETECTION_PROMPT_BASKETBALL, "basketball"))
+                tail = [{"type": "text", "text": RESULT_VERIFY_PROMPT_BB + "\n\n" + user}]
+            else:
+                system = self._cached_system(RESULT_VERIFY_PROMPT_BB)
+                tail = [{"type": "text", "text": user}]
             requests.append({
                 "custom_id": f"verify-{i:04d}",
-                "params": {
-                    "model": DETECT_MODEL,
-                    "max_tokens": 512,
-                    "system": self._cached_system(RESULT_VERIFY_PROMPT_BB),
-                    "messages": [{"role": "user", "content": frames + [{"type": "text", "text": user}]}],
-                },
+                "params": self._batch_params(self._model("detect"), 512, frames + tail, system, "detect"),
             })
             jobs.append((i, shots))
         if not requests:
@@ -2924,7 +3137,7 @@ class AiDetectWorker(BaseWorker):
             item = results.get(f"verify-{i:04d}")
             if item is None or getattr(getattr(item, "result", None), "type", None) != "succeeded":
                 continue
-            v = self._record_vision_response(DETECT_MODEL, item.result.message, batch=True)
+            v = self._record_vision_response(self._model("detect"), item.result.message, batch=True)
             by_i = {}
             for r in (v.get("results") or []):
                 if isinstance(r, dict) and "i" in r:
@@ -2939,8 +3152,13 @@ class AiDetectWorker(BaseWorker):
                     play["result_verified"] = True
 
     def _append_timeline_reads(self, batch, parsed: dict) -> None:
+        self._bb_score_reads.extend(self._timeline_local(batch, parsed))
+
+    @staticmethod
+    def _timeline_local(batch, parsed: dict) -> list:
+        """Timeline reads stamped with the real frame times (same mapping as before)."""
         local = []
-        for r in (parsed.get("reads") or []):
+        for r in ((parsed or {}).get("reads") or []):
             if not isinstance(r, dict):
                 continue
             fr = r.get("frame")
@@ -2953,7 +3171,7 @@ class AiDetectWorker(BaseWorker):
                 "clock_running": r.get("clock_running"),
                 "conf": r.get("conf", 1.0),
             })
-        self._bb_score_reads.extend(local)
+        return local
 
     async def _score_timeline_via_batch_api(self, batches, prompt: str) -> None:
         """Scoreboard reads for every timeline slice, queued as a batch. Same crops
@@ -2972,12 +3190,7 @@ class AiDetectWorker(BaseWorker):
             contents.append(content)
             requests.append({
                 "custom_id": f"score-{i:04d}",
-                "params": {
-                    "model": model,
-                    "max_tokens": 600,
-                    "system": system,
-                    "messages": [{"role": "user", "content": content}],
-                },
+                "params": self._batch_params(model, 600, content, system, "scoreboard"),
             })
         async with anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                                             timeout=DETECT_TIMEOUT_S, max_retries=0) as client:
@@ -2988,10 +3201,12 @@ class AiDetectWorker(BaseWorker):
                     logger.warning(f"[ai_detect] score-timeline batch slice {i + 1} failed")
                     continue
                 parsed, ok = self._record_vision_checked(model, item.result.message, batch=True)
-                if not ok and model != DETECT_MODEL:
-                    logger.warning("[ai_detect] Haiku scoreboard batch slice was not valid JSON; retrying on Sonnet")
+                fallback = self._scoreboard_fallback_model()
+                if model != fallback and (not ok or self._needs_reconcile_reread(batch, parsed)):
+                    logger.warning("[ai_detect] fast scoreboard batch slice was not valid JSON or failed "
+                                   "the score-delta check; re-reading on Sonnet")
                     parsed, _ok = await self._vision_json_checked(
-                        client, DETECT_MODEL, contents[i], max_tokens=600, system=system)
+                        client, fallback, contents[i], max_tokens=600, system=system, stage="scoreboard")
                 self._append_timeline_reads(batch, parsed)
 
     def _assign_times(self, plays: list, batch) -> list:
@@ -3030,7 +3245,7 @@ class AiDetectWorker(BaseWorker):
                 return await self._analyze_batch_basketball_deep(client, batch, batch_idx)
 
             prompt = DETECTION_PROMPT_BASKETBALL if sport == "basketball" else DETECTION_PROMPT
-            sys_text = getattr(self, "_team_context", "") + prompt
+            sys_text = self._detect_system(prompt, sport)
             content = self._frame_content(batch)
             # Fast-path made/miss verify (flag): cache the frames so the optional
             # re-check re-reads them cheaply (cache_r ~10% of fresh input), not a second
@@ -3038,9 +3253,10 @@ class AiDetectWorker(BaseWorker):
             fast_verify = (sport == "basketball" and settings.DETECT_FAST_RESULT_VERIFY)
             if fast_verify:
                 content = self._with_cache(content)
-            parsed = await self._vision_json(client, DETECT_MODEL, content,
+            parsed = await self._vision_json(client, self._model("detect"), content,
                                              max_tokens=DETECT_MAX_TOKENS,
-                                             system=self._cached_system(sys_text))
+                                             system=self._cached_system(sys_text), stage="detect")
+            parsed = self._decode_detect(parsed, sport)
             plays = parsed.get("plays", [])
             if sport == "basketball":
                 # Stamp the raw scoreboard reads with real frame timestamps for the
@@ -3048,7 +3264,7 @@ class AiDetectWorker(BaseWorker):
                 # the shared buffer is safe under the concurrent batch gather.
                 self._collect_score_reads(parsed.get("score_reads"), batch)
             if fast_verify and plays:
-                await self._fast_bb_result_verify(client, content, plays)
+                await self._fast_bb_result_verify(client, content, plays, detect_system=sys_text)
             return self._assign_times(plays, batch)
 
     @staticmethod
@@ -3069,7 +3285,7 @@ class AiDetectWorker(BaseWorker):
         cand.sort(key=lambda t: (t[0], t[1]))
         return [(i, p) for _paint, _c, i, p in cand[:max_n]]
 
-    async def _fast_bb_result_verify(self, client, frames, plays: list) -> None:
+    async def _fast_bb_result_verify(self, client, frames, plays: list, detect_system: str = None) -> None:
         """One cheap Sonnet re-check of made/miss for the shaky shots in this batch,
         re-reading the cached `frames`. Only overwrites a result with a POSITIVE-evidence
         Made/Missed; a null (honest 'unknown') is ignored, so a correct call is never
@@ -3081,10 +3297,22 @@ class AiDetectWorker(BaseWorker):
         listing = [{"i": i, "shot_zone": p.get("shot_zone"), "current_result": p.get("result")}
                    for i, p in shots]
         user = "Re-check made/miss for these shots (index = i):\n" + json.dumps(listing, default=str)
+        # detect_verify_shared_prefix (off by default): send the detect call's own
+        # system text, so system + frames is the SAME cached prefix the detect call
+        # just wrote and the frames are billed at the cache-read rate. The verify
+        # instructions (RESULT_VERIFY_PROMPT_BB, unchanged) move to the user turn
+        # after the frames. Off: today's request, its own system prompt, which is a
+        # different prefix and so a cache miss on the frames.
+        if getattr(self, "_verify_shared_prefix", False) and detect_system:
+            system = self._cached_system(detect_system)
+            tail = [{"type": "text", "text": RESULT_VERIFY_PROMPT_BB + "\n\n" + user}]
+        else:
+            system = self._cached_system(RESULT_VERIFY_PROMPT_BB)
+            tail = [{"type": "text", "text": user}]
         try:
             v = await self._vision_json(
-                client, DETECT_MODEL, frames + [{"type": "text", "text": user}],
-                max_tokens=512, system=self._cached_system(RESULT_VERIFY_PROMPT_BB))
+                client, self._model("detect"), frames + tail,
+                max_tokens=512, system=system, stage="detect")
         except Exception as e:
             logger.warning(f"[ai_detect] fast bb result-verify failed: {e}")
             return
@@ -3124,8 +3352,9 @@ class AiDetectWorker(BaseWorker):
 
         # Pass 1 — detect + pre-snap (static prompt cached in the system slot)
         p1 = await self._vision_json(
-            client, DETECT_MODEL, frames, max_tokens=DETECT_MAX_TOKENS,
-            system=self._cached_system(getattr(self, "_team_context", "") + DETECTION_PROMPT_PRESNAP))
+            client, self._model("detect"), frames, max_tokens=DETECT_MAX_TOKENS,
+            system=self._cached_system(getattr(self, "_team_context", "") + DETECTION_PROMPT_PRESNAP),
+            stage="detect")
         pre = p1.get("plays", [])
         if not pre:
             return []
@@ -3138,10 +3367,10 @@ class AiDetectWorker(BaseWorker):
         p2 = {}
         try:
             post_resp = await self._vision_json(
-                client, DETECT_MODEL,
+                client, self._model("detect"),
                 frames + [{"type": "text", "text": "PRE-SNAP PLAYS (match your reads to these by play_index):\n" + ctx}],
                 max_tokens=DETECT_MAX_TOKENS,
-                system=self._cached_system(post_sys))
+                system=self._cached_system(post_sys), stage="detect")
             p2 = {pl.get("play_index"): pl for pl in post_resp.get("plays", []) if pl.get("play_index") is not None}
         except Exception as e:
             logger.warning(f"[ai_detect] post-snap pass failed batch {batch_idx}: {e}")
@@ -3194,9 +3423,9 @@ class AiDetectWorker(BaseWorker):
                 user_txt += "\n\nRECONCILER CONTRADICTIONS (resolve these):\n- " + "\n- ".join(m["contradictions"])
             try:
                 v = await self._vision_json(
-                    client, VERIFY_MODEL,
+                    client, self._model("verify"),
                     verify_frames + [{"type": "text", "text": user_txt}],
-                    max_tokens=1024, system=self._cached_system(VERIFY_PROMPT))
+                    max_tokens=1024, system=self._cached_system(VERIFY_PROMPT), stage="verify")
             except Exception as e:
                 logger.warning(f"[ai_detect] verify pass failed batch {batch_idx}: {e}")
                 continue
@@ -3225,8 +3454,10 @@ class AiDetectWorker(BaseWorker):
         the shaky possessions. Reuses the verify loop, frame cache, and confidence math."""
         frames = self._frame_content(batch)
         parsed = await self._vision_json(
-            client, DETECT_MODEL, frames, max_tokens=DETECT_MAX_TOKENS,
-            system=self._cached_system(getattr(self, "_team_context", "") + DETECTION_PROMPT_BASKETBALL))
+            client, self._model("detect"), frames, max_tokens=DETECT_MAX_TOKENS,
+            system=self._cached_system(self._detect_system(DETECTION_PROMPT_BASKETBALL, "basketball")),
+            stage="detect")
+        parsed = self._decode_detect(parsed, "basketball")
         plays = parsed.get("plays", [])
         if not plays:
             return []
@@ -3257,9 +3488,9 @@ class AiDetectWorker(BaseWorker):
                 user_txt += "\n\nRECONCILER CONTRADICTIONS (resolve these):\n- " + "\n- ".join(m["contradictions"])
             try:
                 v = await self._vision_json(
-                    client, VERIFY_MODEL,
+                    client, self._model("verify"),
                     verify_frames + [{"type": "text", "text": user_txt}],
-                    max_tokens=1024, system=self._cached_system(VERIFY_PROMPT_BB))
+                    max_tokens=1024, system=self._cached_system(VERIFY_PROMPT_BB), stage="verify")
             except Exception as e:
                 logger.warning(f"[ai_detect] bball verify failed batch {batch_idx}: {e}")
                 continue

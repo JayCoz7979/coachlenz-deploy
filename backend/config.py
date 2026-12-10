@@ -1,3 +1,4 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 from typing import Optional
 
@@ -93,6 +94,56 @@ class Settings(BaseSettings):
     # digit agreement, and the scoring plays do not change).
     DETECT_SCOREBOARD_MODEL: str = "claude-sonnet-4-6"
     DETECT_SCOREBOARD_HAIKU: bool = False
+
+    # Per-stage models (film eval chunk 2). Defaults are today's ids, equal to the
+    # worker_ai_detect.py module constants, so nothing changes until a flag or env
+    # var says so. Every id must be on model_tiering.PRODUCTION_ALLOWLIST; an
+    # unknown id stops the app at startup (validator at the end of this class).
+    DETECT_MODEL_ID: str = "claude-sonnet-4-6"       # worker DETECT_MODEL
+    VERIFY_MODEL_ID: str = "claude-opus-4-8"         # worker VERIFY_MODEL
+    GRADE_MODEL_ID: str = "claude-opus-4-8"          # worker GRADE_MODEL
+    JERSEY_MODEL_ID: str = "claude-sonnet-4-6"       # worker DETECT_MODEL (jersey pass)
+    SCOREBOARD_FAST_MODEL_ID: str = "claude-haiku-4-5"  # only when scoreboard_haiku is on
+    REPORT_MODEL_ID: str = ""                        # empty: falls back to ANTHROPIC_MODEL
+
+    # Next-model admin flags (feature_flags.py, category "Analysis cost"). Env
+    # defaults OFF; an admin row wins. Each swaps one stage group to the id below
+    # and is read once per run. Turn-on order: docs/runbooks/feature-flags.md.
+    DETECT_MODEL_NEXT_ENABLED: bool = False          # detection + jersey
+    SCOREBOARD_MODEL_NEXT_ENABLED: bool = False      # scoreboard probe + timeline
+    VERIFY_MODEL_NEXT_ENABLED: bool = False          # verify + grade
+    REPORT_MODEL_NEXT_ENABLED: bool = False          # report writer
+    DETECT_MODEL_NEXT_ID: str = "claude-sonnet-5-5"
+    SCOREBOARD_MODEL_NEXT_ID: str = "claude-haiku-5-5"
+    VERIFY_MODEL_NEXT_ID: str = "claude-opus-5-5"
+    REPORT_MODEL_NEXT_ID: str = "claude-sonnet-5-5"
+
+    # Effort and thinking per stage group, sent ONLY to 5.x models (4.x requests
+    # stay exactly as today). Effort: low | medium | high. Thinking must be one
+    # the model accepts (model_tiering.THINKING_OK); a bad pair fails at startup.
+    # Defaults and why: model_tiering.DEFAULT_EFFORT / DEFAULT_THINKING.
+    DETECT_EFFORT: str = "low"
+    DETECT_THINKING: str = "adaptive"
+    SCOREBOARD_EFFORT: str = "low"
+    SCOREBOARD_THINKING: str = "disabled"
+    VERIFY_EFFORT: str = "medium"
+    VERIFY_THINKING: str = "adaptive"
+    REPORT_EFFORT: str = "high"
+    REPORT_THINKING: str = "between_tools"
+
+    # Image tier opt-ins for high-res models (vision_tokens.model_tier). OFF: crops
+    # and jersey tiles are fitted to the standard tier, so a high-res model sees
+    # the same pixels Sonnet 4.6 does today. Detection frames are always standard.
+    SCOREBOARD_CROP_HIRES: bool = False
+    JERSEY_TILE_HIRES: bool = False
+
+    # Film eval chunk 3 waste cuts. Each is also an admin flag (feature_flags.py);
+    # these are the env defaults. All off / "5m" keep today's requests byte for byte.
+    DETECT_COMPACT_JSON: bool = False          # detect_compact_json
+    DETECT_VERIFY_SHARED_PREFIX: bool = False  # detect_verify_shared_prefix
+    REPORT_COMPUTED_STATS: bool = False        # report_computed_stats
+    # Cache lifetime on Message Batches requests: "5m" (today, no ttl key) or "1h".
+    DETECT_BATCH_CACHE_TTL: str = "5m"
 
     # Message Batches API for the fast path and the scoreboard timeline (50% off
     # input and output). OFF by default: a game stays on the synchronous API, which
@@ -288,6 +339,17 @@ class Settings(BaseSettings):
     # FALSE so it ships dormant until the frontend checkbox is live; existing links
     # keep working (the gate is at mint time, never at serve time).
     RECRUITING_CONSENT_ENABLED: bool = False
+
+    @model_validator(mode="after")
+    def _check_models(self):
+        # Unknown model ids and thinking/effort pairs a model rejects are caught
+        # here, at startup, not on the first paid call. They no longer stop every
+        # service from booting: the problem is logged and kept, and the detect
+        # worker and report writer refuse to run on it
+        # (model_tiering.require_valid_settings). Film eval chunk 3, addendum 6.
+        from backend.services import model_tiering
+        model_tiering.record_startup_problem(self)
+        return self
 
     class Config:
         env_file = ".env"

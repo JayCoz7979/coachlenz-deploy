@@ -22,6 +22,7 @@ Section maps (spec):
 import json
 from typing import List, Dict, Any, Optional
 
+from backend.services import model_tiering
 from backend.services.report_writer import client, MODEL, _first_text, _parse_report_sections
 
 META_EVENT_TYPE = "game_meta"
@@ -803,6 +804,7 @@ async def generate_live_game_sections(
         season_events=season_events,
         prior_game_count=prior_game_count,
     )
+    model_tiering.require_ready("live game report")   # the report is marked failed, as for prose
     message = await client.messages.create(
         model=MODEL,
         max_tokens=16000,

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.config import settings
 from backend.agent import tools as toolkit
+from backend.services import model_tiering
 
 AGENT_MODEL = "claude-sonnet-4-6"
 MAX_STEPS = 6
@@ -34,6 +35,14 @@ async def run_agent(db: AsyncSession, message: str, *, is_admin: bool = False,
         return {"agent": "CoachLenz Operator", "dry_run": True, "final_text": None,
                 "available_tools": [t["name"] for t in schema],
                 "action_log": [], "note": "DRY_RUN: no model or tool calls were made."}
+
+    # A bad model setting at startup: refuse before any model call, and say so (UATP).
+    try:
+        model_tiering.require_ready("operator agent")
+    except model_tiering.ModelConfigError as e:
+        return {"agent": "CoachLenz Operator", "dry_run": False, "final_text": None,
+                "available_tools": [t["name"] for t in schema], "action_log": [],
+                "error": str(e)}
 
     import anthropic
     client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)

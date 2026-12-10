@@ -20,6 +20,9 @@ those windows are dropped before the cap.
 from __future__ import annotations
 
 from backend.services.vision_tokens import count_image_tokens, fitted_size
+# MODEL_PRICING is built from backend/evals/film_model_eval/pricing.py (via
+# model_tiering.meter_rates), the one price table the worker meter, this file and
+# the eval share. The 4.x numbers are unchanged, so every figure here is too.
 from backend.workers.worker_ai_detect import (
     DETECT_MODEL,
     FRAMES_PER_BATCH,

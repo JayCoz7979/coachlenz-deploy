@@ -1,0 +1,63 @@
+# First live comparison: one sanctioned basketball game with a score bug.
+# Arms run in this order (cost_sim.first_box_plan, ESTIMATE, batch prices):
+#   baseline-sonnet46 $7.44 FIRST, so the pass bars exist even if the cap or
+#   the Saturday 5 AM CT stop ends the run early (review fix D2); then
+#   cheapest first: tl-haiku55-std $0.07, tl-haiku55-hires $0.14,
+#   tl-haiku45 $0.64, det-sonnet55-low-bt $4.18, det-sonnet55-low $4.79,
+#   det-sonnet55-medium $5.39 (effort now priced, review fix D3).
+#   Total $22.65 under a $30 cap.
+# batch: true below makes a live run submit through Message Batches (half
+# price) without --batch; --no-batch is the only way off. Run with
+# --live --max-usd 30 (see RUNBOOK.md). Frames must already be pre-fit to the
+# standard tier (long edge 1568 px), as the worker does today.
+# The manifest holds two frame lists: "frames" (the detection sampler's frames,
+# 175 windows of 5) and "timeline_frames" (the scoreboard sampler's frames, up
+# to 180 windows of 6), so each stage sees the frames production sends it.
+run_name: first-box-basketball
+sport: basketball
+tolerance_sec: 2.0
+batch: true
+arms:
+  - name: baseline-sonnet46
+    baseline: true
+    stages:
+      detect: {model: claude-sonnet-4-6, thinking: none, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL}
+      timeline: {model: claude-sonnet-4-6, thinking: none, max_tokens: 600,
+                 frames_per_call: 6, images: crops, crop_set: crops, prefit: standard,
+                 cache_ttl: 5m, prompt: SCORE_TIMELINE_PROMPT_BB,
+                 frames_key: timeline_frames}
+  - name: tl-haiku55-std
+    stages:
+      timeline: {model: claude-haiku-5-5, effort: low, thinking: disabled, max_tokens: 600,
+                 frames_per_call: 6, images: crops, crop_set: crops, prefit: standard,
+                 cache_ttl: 5m, prompt: SCORE_TIMELINE_PROMPT_BB,
+                 frames_key: timeline_frames}
+  - name: tl-haiku55-hires
+    stages:
+      timeline: {model: claude-haiku-5-5, effort: low, thinking: disabled, max_tokens: 600,
+                 frames_per_call: 6, images: crops, crop_set: crops_hires,
+                 cache_ttl: 5m, prompt: SCORE_TIMELINE_PROMPT_BB,
+                 frames_key: timeline_frames}
+  - name: tl-haiku45
+    stages:
+      timeline: {model: claude-haiku-4-5, thinking: none, max_tokens: 600,
+                 frames_per_call: 6, images: crops, crop_set: crops, prefit: standard,
+                 cache_ttl: 5m, prompt: SCORE_TIMELINE_PROMPT_BB,
+                 frames_key: timeline_frames}
+  - name: det-sonnet55-low-bt
+    stages:
+      detect: {model: claude-sonnet-5-5, effort: low, thinking: between_tools, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL}
+  - name: det-sonnet55-low
+    stages:
+      detect: {model: claude-sonnet-5-5, effort: low, thinking: adaptive, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL}
+  - name: det-sonnet55-medium
+    stages:
+      detect: {model: claude-sonnet-5-5, effort: medium, thinking: adaptive, max_tokens: 8192,
+               frames_per_call: 5, images: frame+crops, prefit: standard,
+               cache_ttl: 5m, prompt: DETECTION_PROMPT_BASKETBALL}

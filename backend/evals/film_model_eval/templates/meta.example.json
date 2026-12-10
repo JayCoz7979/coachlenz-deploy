@@ -1,0 +1,15 @@
+{
+  "format": "coachlenz-film-gold/1",
+  "sport": "basketball",
+  "film_id": "replace-with-film-id",
+  "duration_sec": 2880,
+  "has_scoreboard": true,
+  "events_complete": true,
+  "final_score": {"home": 0, "away": 0},
+  "period_scores": [
+    {"period": 1, "home": 0, "away": 0},
+    {"period": 2, "home": 0, "away": 0},
+    {"period": 3, "home": 0, "away": 0},
+    {"period": 4, "home": 0, "away": 0}
+  ]
+}
