@@ -15,6 +15,7 @@ import logging
 import sentry_sdk
 
 from backend.config import settings
+from backend.log_redaction import scrub_sentry_event, redact
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,8 @@ def init_sentry(component: str) -> None:
         dsn=settings.SENTRY_DSN,
         traces_sample_rate=0.1,
         environment=settings.ENVIRONMENT,
+        include_local_variables=False,  # frame locals (e.g. `url`) carry signed URLs
+        before_send=scrub_sentry_event,  # strip signed URLs from exception text
     )
     sentry_sdk.set_tag("component", component)
     _initialized = True
@@ -45,6 +48,12 @@ def capture(exc: BaseException, **tags) -> None:
         with sentry_sdk.push_scope() as scope:
             for key, value in tags.items():
                 scope.set_tag(key, value)
+            # Scrub before it leaves the process: the live exception's text may carry
+            # a presigned URL (before_send is the second layer).
+            try:
+                exc.args = tuple(redact(a) if isinstance(a, str) else a for a in exc.args)
+            except Exception:
+                pass
             sentry_sdk.capture_exception(exc)
     except Exception:  # pragma: no cover - reporting must never crash the worker
         pass
