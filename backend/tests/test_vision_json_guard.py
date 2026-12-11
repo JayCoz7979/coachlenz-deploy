@@ -29,9 +29,20 @@ def test_first_text_skips_a_nontext_block_without_crashing():
 
 
 def test_vision_json_uses_the_safe_extractor():
-    src = inspect.getsource(w.AiDetectWorker._vision_json)
+    # Parsing lives in _record_vision_response, which both the live call and the
+    # batch path use. It must go through _first_text, never content[0].text.
+    src = inspect.getsource(w.AiDetectWorker._record_vision_response)
     assert "self._first_text(response)" in src
     assert "response.content[0].text" not in src
+    caller = inspect.getsource(w.AiDetectWorker._vision_json)
+    assert "_record_vision_response" in caller
+    assert "response.content[0].text" not in caller
+
+
+def test_first_text_skips_a_thinking_block():
+    thinking = SimpleNamespace(type="thinking", text="let me reason about the score")
+    text = SimpleNamespace(type="text", text='{"scoreboard": true}')
+    assert w.AiDetectWorker._first_text(_msg([thinking, text])) == '{"scoreboard": true}'
 
 
 def test_vision_clients_set_timeout_and_retries():

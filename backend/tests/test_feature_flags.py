@@ -40,6 +40,19 @@ def setup_function():
     ff._clear_cache()  # isolate the per-worker cache between tests
 
 
+def test_admin_row_wins_over_the_env_default(monkeypatch):
+    # The env default says off. The admin row says on. The row wins.
+    monkeypatch.setattr(ff.settings, "DETECT_DEADTIME_SKIP", False)
+    monkeypatch.setattr(ff.settings, "DETECT_SCOREBOARD_HAIKU", False)
+    monkeypatch.setattr(ff.settings, "DETECT_DEADTIME_FILL_CAP", False)
+    assert asyncio.run(ff.is_enabled(_DB([_Res(True)]), "detect_deadtime_skip")) is True
+    assert asyncio.run(ff.is_enabled(_DB([_Res(True)]), "scoreboard_haiku")) is True
+    assert asyncio.run(ff.is_enabled(_DB([_Res(True)]), "detect_deadtime_fill_cap")) is True
+    ff._clear_cache()
+    # No row: the env default is used, and fill-cap ships off.
+    assert asyncio.run(ff.is_enabled(_DB([_Res(None)]), "detect_deadtime_fill_cap")) is False
+
+
 def test_env_default_reads_settings(monkeypatch):
     monkeypatch.setattr(ff.settings, "RERUN_CONFIRMATION_ENABLED", True)
     monkeypatch.setattr(ff.settings, "RECRUITING_CONSENT_ENABLED", False)
