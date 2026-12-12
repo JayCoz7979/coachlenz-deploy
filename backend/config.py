@@ -100,6 +100,13 @@ class Settings(BaseSettings):
     DETECT_SCORE_TIMELINE_CADENCE_S: float = 5.0   # target one scoreboard read per this many seconds
     DETECT_SCORE_TIMELINE_MAX_CALLS: int = 180     # hard cap on scoreboard-only vision calls per run
     DETECT_SCORE_TIMELINE_BATCH: int = 6           # frames per scoreboard-only call
+    # Basketball score-timeline model. Read the score bug with Haiku 5.5 (thinking off,
+    # effort low) on a tight board crop that cuts the fouls row, instead of Sonnet on the
+    # two overlay strips. Eval: 0 wrong reads on 216 frames vs 39 for Sonnet, about 97%
+    # cheaper. Flag false restores today's behaviour exactly (Sonnet plus overlay strips).
+    # Football and flag-off are untouched. Overridable the same way the knobs above are.
+    DETECT_SCORE_TIMELINE_HAIKU_ENABLED: bool = True
+    DETECT_SCORE_TIMELINE_MODEL_ID: str = "claude-haiku-5-5"
     # Dead-ball suppression: wide single-cam film can't support frame-accurate event
     # tagging (vision confabulates shots during stoppages), so the scoreboard is the
     # spine. A field goal can't be shot with the clock stopped (suppress it), and a

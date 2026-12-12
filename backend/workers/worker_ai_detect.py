@@ -107,6 +107,7 @@ DETECT_MAX_RETRIES = 2
 MODEL_PRICING = {
     "claude-sonnet-4-6": {"in": 3.0,  "out": 15.0, "cache_w": 3.75,  "cache_r": 0.30},
     "claude-opus-4-8":   {"in": 15.0, "out": 75.0, "cache_w": 18.75, "cache_r": 1.50},
+    "claude-haiku-5-5":  {"in": 0.10, "out": 0.50, "cache_w": 0.125, "cache_r": 0.01},
 }
 # Opus verify knobs — now env-tunable (same defaults). Opus is ~69% of deep COGS, so
 # these are the primary cost/recall dial for deep mode. Lower threshold / lower cap =
@@ -2285,14 +2286,17 @@ class AiDetectWorker(BaseWorker):
         return out
 
     async def _vision_json(self, client, model: str, content: list, max_tokens: int = 4096,
-                           system: Optional[list] = None) -> dict:
+                           system: Optional[list] = None, extra_body: Optional[dict] = None) -> dict:
         """One vision call -> parsed JSON dict ({} on parse failure). Static prompt
         text goes in `system` (cached); the frames + any per-play dynamic text go in
-        `content` (the user message)."""
+        `content` (the user message). `extra_body` is merged verbatim into the request
+        body for fields the pinned SDK does not model (e.g. thinking / output_config)."""
         kwargs = dict(model=model, max_tokens=max_tokens,
                       messages=[{"role": "user", "content": content}])
         if system:
             kwargs["system"] = system
+        if extra_body:
+            kwargs["extra_body"] = extra_body
         response = await client.messages.create(**kwargs)
         self._track_usage(model, getattr(response, "usage", None))
         # A max_tokens truncation makes the JSON invalid; _parse_json then returns {}
@@ -2413,12 +2417,27 @@ class AiDetectWorker(BaseWorker):
         max_calls = max(1, int(getattr(settings, "DETECT_SCORE_TIMELINE_MAX_CALLS", 180)))
         bsz = max(1, int(getattr(settings, "DETECT_SCORE_TIMELINE_BATCH", 6)))
 
-        from backend.services import score_reconcile
+        from backend.services import score_reconcile, scoreboard_crop
+
+        # Basketball-only: read the score bug with Haiku on a tight board crop that cuts
+        # the fouls row (eval: 0 wrong reads vs 39 for Sonnet, about 97% cheaper). Football
+        # and flag-off keep Sonnet on the two overlay strips, byte for byte as before.
+        is_basketball = (prompt == SCORE_TIMELINE_PROMPT_BB)
+        use_haiku = is_basketball and bool(getattr(settings, "DETECT_SCORE_TIMELINE_HAIKU_ENABLED", True))
+        tl_model = (str(getattr(settings, "DETECT_SCORE_TIMELINE_MODEL_ID", "claude-haiku-5-5"))
+                    if use_haiku else DETECT_MODEL)
+        # Haiku 5.5 with up-front thinking disabled at effort low: a fast, cheap read.
+        # Sent via extra_body so the pinned SDK (0.40.0), which does not model these
+        # fields, still forwards them in the request body.
+        tl_extra_body = ({"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}}
+                         if use_haiku else None)
+
         batches, picked_n = score_reconcile.plan_timeline_batches(frame_paths, cadence, bsz, max_calls)
         if not batches:
             return {"reads": 0, "calls": 0}
 
         before = len(self._bb_score_reads)
+        self._tl_board_crops = 0
         sem = asyncio.Semaphore(PARALLEL_VISION_FAST)
 
         async def _one(batch):
@@ -2426,13 +2445,26 @@ class AiDetectWorker(BaseWorker):
                                                 timeout=DETECT_TIMEOUT_S,
                                                 max_retries=DETECT_MAX_RETRIES) as client:
                 content = []
+                board_hits = 0
                 for i, (path, t) in enumerate(batch):
-                    content.append({"type": "text", "text": f"Frame {i + 1} (t={int(t)}s):"})
-                    content.extend(self._overlay_crop_blocks(path, i + 1))
+                    board = scoreboard_crop.crop_scoreboard(path) if use_haiku else None
+                    if board is not None:
+                        # One native-resolution board crop, fouls row already removed.
+                        data = base64.standard_b64encode(board).decode()
+                        content.append({"type": "text", "text": f"Frame {i + 1} (t={int(t)}s) scoreboard:"})
+                        content.append({"type": "image",
+                                        "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
+                        board_hits += 1
+                    else:
+                        # Flag off, football, or no board found: the existing overlay strips.
+                        content.append({"type": "text", "text": f"Frame {i + 1} (t={int(t)}s):"})
+                        content.extend(self._overlay_crop_blocks(path, i + 1))
+                if board_hits:
+                    self._tl_board_crops += board_hits  # single stmt, no await inside: safe under gather
                 try:
                     v = await self._vision_json(
-                        client, DETECT_MODEL, content, max_tokens=600,
-                        system=self._cached_system(prompt))
+                        client, tl_model, content, max_tokens=600,
+                        system=self._cached_system(prompt), extra_body=tl_extra_body)
                 except Exception as e:
                     logger.warning(f"[ai_detect] score-timeline batch failed: {e}")
                     return
@@ -2468,7 +2500,8 @@ class AiDetectWorker(BaseWorker):
                     "play, so I read ONLY the score bug off the frames already pulled (no extra film "
                     "work) to build the real score timeline the make/miss check runs on."),
             detail={"reads_added": added, "calls": len(batches),
-                    "sampled_frames": picked_n, "cadence_s": cadence},
+                    "sampled_frames": picked_n, "cadence_s": cadence,
+                    "model": tl_model, "board_crop": int(getattr(self, "_tl_board_crops", 0))},
         )
         return {"reads": added, "calls": len(batches)}
 
