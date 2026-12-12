@@ -1,114 +1,127 @@
-"""Unit tests for backend.services.scoreboard_crop (no network, no DB).
+"""Unit tests for the score-timeline board crop (backend/services/scoreboard_crop.py).
 
-Synthetic scoreboard frames exercise the board detector:
-  * the fouls row is cut off while the score row is kept,
-  * smaller amber foul digits lower down do not steal the game-clock anchor,
-  * a board with no fouls row is returned uncut,
-  * a frame with no board returns None,
-  * a lone red jersey on a bright court is not mistaken for a board.
+Synthetic 1920x1200 frames, no network, no model. Marked unit so the fast CI gate runs them.
 """
 import io
 
 import pytest
 from PIL import Image, ImageDraw
 
-from backend.services import scoreboard_crop as sc
+from backend.services.scoreboard_crop import (
+    crop_scoreboard, find_fouls_cut, locate_board, scoreboard_timeline_crop,
+)
 
-pytestmark = pytest.mark.unit
+pytestmark = pytest.mark.unit  # the repo's pytest.ini registers this marker
 
-# Native-pixel layout of the synthetic board, shared by the tests below.
-W, H = 640, 360
-PANEL = (220, 55, 420, 185)       # dark housing
-CLOCK = (240, 65, 400, 95)        # wide short amber game clock (the anchor)
-SCORE = (240, 110, 400, 150)      # tallest red digit row (home/away score)
-FOULS_LABEL = (250, 153, 390, 160)  # thin white "FOULS" band
-FOULS = (255, 163, 385, 180)      # smaller red foul-count row
-
-AMBER = (255, 190, 20)
-RED = (220, 30, 30)
-WHITE = (240, 240, 240)
-DARK = (10, 10, 10)
-COURT = (120, 180, 120)
+AMBER = (240, 205, 110)
+RED = (235, 30, 40)
+DARK = (28, 24, 22)
+WHITE = (235, 235, 235)
+FLOOR = (196, 160, 118)
 
 
-def _base(bg=COURT):
-    return Image.new("RGB", (W, H), bg), None
+def _digit_block(d, x, y, w, h, color):
+    """A solid stand-in for a seven-segment digit: enough ink to survive the 4x downscale."""
+    d.rectangle((x, y, x + w, y + h), fill=color)
 
 
-def _board_frame(*, fouls=True, lower_amber=False):
-    img = Image.new("RGB", (W, H), COURT)
+def make_frame(with_fouls_row, bx=1524, by=890, bw=360, bh=215, size=(1920, 1200), lower_amber=False):
+    """Wood floor with an NFHS-style board at the lower right: clock on top, red HOME and GUEST
+    digits, a white FOULS label strip, and (optionally) red fouls digits under the score."""
+    img = Image.new("RGB", size, FLOOR)
     d = ImageDraw.Draw(img)
-    d.rectangle(PANEL, fill=DARK)
-    d.rectangle(CLOCK, fill=AMBER)
-    d.rectangle(SCORE, fill=RED)
-    if fouls:
-        d.rectangle(FOULS_LABEL, fill=WHITE)
-        d.rectangle(FOULS, fill=RED)
-    if lower_amber:
-        # Smaller amber block lower down (PLAYER FOUL digits): narrower than the clock.
-        d.rectangle((255, 163, 360, 178), fill=AMBER)
-    return img
+    d.rectangle((bx, by, bx + bw, by + bh), fill=DARK, outline=WHITE, width=3)
+    # amber clock, wide and short, centred at the top
+    cx = bx + bw // 2
+    for i in range(4):
+        _digit_block(d, cx - 66 + i * 34, by + 14, 26, 36, AMBER)
+    # red score digits (the band that must survive the cut)
+    for x in (bx + 40, bx + 76, bx + bw - 112, bx + bw - 76):
+        _digit_block(d, x, by + 66, 28, 48, RED)
+    if lower_amber:   # amber PLAYER FOUL digits under the score, almost as big as the clock
+        for i in range(3):
+            _digit_block(d, cx - 50 + i * 34, by + 100, 26, 36, AMBER)
+    if with_fouls_row:
+        d.rectangle((bx + 20, by + 130, bx + bw - 20, by + 144), fill=WHITE)      # FOULS label strip
+        for x in (bx + 52, bx + bw - 90):
+            _digit_block(d, x, by + 150, 20, 34, RED)                             # fouls digits
+    else:
+        d.rectangle((bx + 20, by + 160, bx + bw - 20, by + 170), fill=DARK)        # nothing under the score
+    return img, (bx, by, bx + bw, by + bh)
 
 
-def _to_path(tmp_path, img, name="f.jpg"):
-    p = tmp_path / name
-    img.save(str(p), format="JPEG", quality=95)
-    return str(p)
-
-
-def test_fouls_row_is_cut_and_score_kept():
-    box = sc._find_board_box(_board_frame(fouls=True))
+def test_fouls_row_is_cut_and_score_digits_survive():
+    img, (bx, by, _, _) = make_frame(with_fouls_row=True)
+    box = locate_board(img)
     assert box is not None
-    _, top, _, bottom = box
-    # The crop stops in the gap above the fouls digits and below the score digits.
-    assert SCORE[3] <= bottom <= FOULS[1], (SCORE[3], bottom, FOULS[1])
-    # And it is anchored on the game clock, not lower down.
-    assert top <= CLOCK[1] + 10
+    x0, y0, x1, y1 = box
+    assert x0 <= bx + 10 and x1 >= bx + 350 and y0 <= by + 5 and y1 >= by + 200  # whole board inside the box
+    board = img.crop(box)
+    cut = find_fouls_cut(board)
+    assert cut is not None
+    score_bottom = (by + 66 + 48) - y0
+    fouls_digits_top = (by + 150) - y0
+    label_top = (by + 130) - y0
+    assert cut >= score_bottom + 3          # never into the score digits
+    assert cut <= label_top                 # label strip and fouls digits are gone
+    out = scoreboard_timeline_crop(img)
+    assert out is not None and out.height == cut and out.height < board.height
+    assert fouls_digits_top > out.height
 
 
-def test_lower_amber_does_not_steal_the_anchor():
-    box = sc._find_board_box(_board_frame(fouls=True, lower_amber=True))
+def test_clock_wins_over_amber_digits_lower_on_the_board():
+    img, (bx, by, _, _) = make_frame(with_fouls_row=True, lower_amber=True)
+    box = locate_board(img)
+    assert box is not None and box[1] <= by + 5      # anchored on the clock, not the lower amber digits
+
+
+def test_board_without_a_fouls_row_is_left_unchanged():
+    img, _ = make_frame(with_fouls_row=False)
+    box = locate_board(img)
     assert box is not None
-    _, top, _, bottom = box
-    # Anchored at the clock near the top, far above the smaller lower amber block.
-    assert top <= CLOCK[1] + 10
-    assert bottom <= FOULS[1]
+    board = img.crop(box)
+    assert find_fouls_cut(board) is None
+    out = scoreboard_timeline_crop(img)
+    assert out is not None and out.size == board.size
 
 
-def test_no_fouls_row_is_returned_uncut():
-    box = sc._find_board_box(_board_frame(fouls=False))
-    assert box is not None
-    _, _, _, bottom = box
-    # With no fouls row to cut, the score row is fully retained.
-    assert bottom >= SCORE[3]
-
-
-def test_blank_frame_gives_none():
-    img = Image.new("RGB", (W, H), (30, 30, 30))
-    assert sc._find_board_box(img) is None
+def test_frame_with_no_board_returns_none():
+    img = Image.new("RGB", (1920, 1200), FLOOR)
+    assert locate_board(img) is None
+    assert scoreboard_timeline_crop(img) is None
 
 
 def test_red_jersey_alone_is_not_a_board():
-    img = Image.new("RGB", (W, H), COURT)
-    d = ImageDraw.Draw(img)
-    d.rectangle((280, 120, 360, 240), fill=RED)  # a big red jersey, no amber, no panel
-    assert sc._find_board_box(img) is None
+    img = Image.new("RGB", (1920, 1200), FLOOR)
+    ImageDraw.Draw(img).rectangle((300, 400, 700, 900), fill=RED)
+    assert scoreboard_timeline_crop(img) is None
 
 
-def test_crop_scoreboard_returns_jpeg_bytes(tmp_path):
-    path = _to_path(tmp_path, _board_frame(fouls=True))
-    data = sc.crop_scoreboard(path)
+def test_never_raises_on_odd_input():
+    assert scoreboard_timeline_crop(Image.new("RGB", (8, 8), (0, 0, 0))) is None
+    assert scoreboard_timeline_crop(Image.new("L", (640, 360), 90)) is None
+
+
+def _save(tmp_path, img, name="frame.jpg"):
+    path = tmp_path / name
+    img.save(path, format="JPEG", quality=95)
+    return str(path)
+
+
+def test_crop_scoreboard_returns_jpeg_bytes_at_least_80_percent_of_panel_width(tmp_path):
+    img, (bx, by, bx1, by1) = make_frame(with_fouls_row=True)
+    data = crop_scoreboard(_save(tmp_path, img))
     assert isinstance(data, (bytes, bytearray)) and len(data) > 0
-    # The bytes decode as a valid, smaller-than-frame JPEG.
     crop = Image.open(io.BytesIO(data))
     assert crop.format == "JPEG"
-    assert crop.height < H
+    panel_w = bx1 - bx
+    assert crop.width >= 0.8 * panel_w          # a narrow crop that cuts off the score digits fails
+    assert crop.height < img.height
 
 
-def test_crop_scoreboard_none_on_blank(tmp_path):
-    path = _to_path(tmp_path, Image.new("RGB", (W, H), (30, 30, 30)))
-    assert sc.crop_scoreboard(path) is None
+def test_crop_scoreboard_none_on_blank_frame(tmp_path):
+    assert crop_scoreboard(_save(tmp_path, Image.new("RGB", (1920, 1200), FLOOR))) is None
 
 
 def test_crop_scoreboard_never_raises_on_bad_path():
-    assert sc.crop_scoreboard("/no/such/frame.jpg") is None
+    assert crop_scoreboard("/no/such/frame.jpg") is None

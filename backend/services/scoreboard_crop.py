@@ -1,184 +1,182 @@
-"""Tight basketball-scoreboard crop for the dedicated score-timeline vision pass.
+"""Scoreboard crop for the basketball score-timeline step: locate the board, cut the fouls row.
 
-Finds the on-court LED / graphic scoreboard panel in a frame and returns a crop
-that stops just above the team-fouls row, so the score-reading model never sees
-the foul digits. In our eval the model kept reading the foul count as the score;
-cutting the fouls row off at the source is what drove wrong reads to zero.
+Needs only numpy and Pillow. Never raises: any failure returns None and the caller keeps its
+existing strip crops.
 
-Pure numpy + Pillow, heuristic, and defensive: it never raises and returns None
-whenever a board is not confidently found, so the caller can fall back to the
-existing overlay strips with no behaviour change.
-
-Geometry of a standard basketball scoreboard panel, top to bottom:
-
-    [ amber game clock ]            wide, bright amber digits (the anchor)
-    [ HOME score ][ AWAY score ]    the tallest red digit row, mid panel
-    [ white "FOULS" labels ]        a thin light band
-    [ amber / red foul counts ]     smaller digits, lower
-
-We anchor on the amber game clock, confirm a dark panel with red digits beneath
-it, locate the tallest (densest) red row as the score, and if a second red row
-(the fouls) sits below it we cut the crop in the gap above the fouls, never into
-the score digits. No fouls row means the board is returned uncut; no board at all
-means None.
+  locate_board(img)          -> (x0, y0, x1, y1) box around the physical or overlay LED scoreboard, or None.
+                                Anchors on the amber game clock, then requires a dark panel with red digits
+                                below it.
+  find_fouls_cut(board)      -> row to cut the board crop at (just above the white FOULS label strip), or
+                                None when the board has no fouls row under the score digits.
+  scoreboard_timeline_crop(img) -> PIL image of the board with the fouls row removed, the board unchanged
+                                when it has no fouls row, or None when no board is found.
 """
-from __future__ import annotations
-
+from collections import deque
 import io
 import logging
 from typing import Optional, Tuple
 
+import numpy as np
+from PIL import Image
+
 logger = logging.getLogger(__name__)
 
-# Detection runs on a copy scaled to roughly this width; results map back to native
-# pixels for the final crop so the model still gets full-resolution digits.
-_DETECT_W = 320
+_SCALE = 4
 
-Box = Tuple[int, int, int, int]  # (left, top, right, bottom) in native pixels
 
+def _components(mask, min_px):
+    H, W = mask.shape
+    lab = np.zeros((H, W), np.int32)
+    out, n = [], 0
+    for y0, x0 in zip(*np.nonzero(mask)):
+        if lab[y0, x0]:
+            continue
+        n += 1
+        q = deque([(y0, x0)]); lab[y0, x0] = n; pts = []
+        while q:
+            cy, cx = q.popleft(); pts.append((cy, cx))
+            for dy in (-2, -1, 0, 1, 2):
+                for dx in (-2, -1, 0, 1, 2):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < H and 0 <= nx < W and mask[ny, nx] and not lab[ny, nx]:
+                        lab[ny, nx] = n; q.append((ny, nx))
+        if len(pts) >= min_px:
+            py = [p[0] for p in pts]; px = [p[1] for p in pts]
+            out.append((min(px), min(py), max(px) + 1, max(py) + 1))
+    return out
+
+
+def locate_board(img: Image.Image) -> Optional[Tuple[int, int, int, int]]:
+    try:
+        small = img.convert("RGB").resize((max(1, img.width // _SCALE), max(1, img.height // _SCALE)), Image.BILINEAR)
+        a = np.asarray(small).astype(np.int16)
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        amb = (r > 190) & (g > 140) & (r > b + 70) & (g > b + 40) & (r >= g)
+        red = (r > 100) & (r > g + 40) & (r > b + 30)
+        dark = a.sum(axis=2) < 150
+        H, W = amb.shape
+        amb_d = np.zeros_like(amb)
+        for sh in range(-7, 8):                     # merge the clock digits sideways only
+            amb_d |= np.roll(amb, sh, axis=1)
+        cands = []
+        for x0, y0, x1, y1 in _components(amb_d, 20):
+            yy, xx = np.nonzero(amb[y0:y1, x0:x1])
+            if len(yy) * _SCALE * _SCALE < 300:      # too little amber to be a clock (full-resolution pixels)
+                continue
+            n = len(yy)
+            x0, x1 = x0 + int(xx.min()), x0 + int(xx.max()) + 1
+            y0, y1 = y0 + int(yy.min()), y0 + int(yy.max()) + 1
+            w, h = x1 - x0, y1 - y0
+            if not (1.8 <= w / max(h, 1) <= 7 and h >= 5):      # a clock is wide and short
+                continue
+            px0, px1 = max(0, x0 - int(w * 0.9)), min(W, x1 + int(w * 0.9))
+            py1 = min(H, y1 + int(h * 4.2))
+            if py1 <= y1:
+                continue
+            below_dark = float(dark[y1:py1, px0:px1].mean())
+            below_red = int(red[y1:py1, px0:px1].sum())
+            if below_dark < 0.35 or below_red < 25:
+                continue
+            cands.append((n, x0, y0, x1, y1, py1))
+        if not cands:
+            return None
+        # the clock is the biggest amber block; the PLAYER FOUL / MATCH digits under it are smaller.
+        # Take the topmost block that is at least 60% as big as the biggest.
+        biggest = max(c[0] for c in cands)
+        n, x0, y0, x1, y1, py1 = min((c for c in cands if c[0] >= 0.6 * biggest), key=lambda c: c[2])
+        cw, ch = x1 - x0, y1 - y0
+        bx0, bx1 = max(0, x0 - int(cw * 1.75)), min(W, x1 + int(cw * 1.75))
+        by0, by1 = max(0, y0 - int(ch * 0.8)), min(H, py1 + int(ch * 0.8))
+        return (bx0 * _SCALE, by0 * _SCALE, bx1 * _SCALE, by1 * _SCALE)
+    except Exception:
+        return None
+
+
+def _bands(rows, minpix=4, minlen=6):
+    out, inb, s = [], False, 0
+    for y, v in enumerate(rows):
+        if v >= minpix and not inb:
+            s, inb = y, True
+        if v < minpix and inb:
+            if y - s >= minlen:
+                out.append((s, y - 1))
+            inb = False
+    if inb and len(rows) - s >= minlen:
+        out.append((s, len(rows) - 1))
+    return out
+
+
+def find_fouls_cut(board: Image.Image) -> Optional[int]:
+    try:
+        a = np.asarray(board.convert("RGB")).astype(int)
+        H, W = a.shape[:2]
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        dark = (r + g + b) < 150
+        cols = np.where(dark[int(H * 0.06):int(H * 0.8)].mean(axis=0) > 0.6)[0]
+        if len(cols) < 20:
+            return None
+        x0, x1 = int(cols.min()), int(cols.max())
+        sub = a[:, x0:x1 + 1]
+        rs, gs, bs = sub[..., 0], sub[..., 1], sub[..., 2]
+        red = (rs > 110) & (rs > gs + 50) & (rs > bs + 40)
+        prof = red.sum(axis=1)
+        segs = []
+        for (s0, s1) in _bands(prof):
+            seg = prof[s0:s1 + 1]
+            if s1 - s0 > 0.22 * H and len(seg) > 20:            # score band fused to fouls band by a thin link
+                lo, hi = int(len(seg) * 0.45), int(len(seg) * 0.85)
+                v = lo + int(np.argmin(seg[lo:hi]))
+                if seg[v] < 0.35 * min(seg[:v].max(), seg[v + 1:].max()):
+                    segs += [(s0, s0 + v - 1), (s0 + v + 1, s1)]
+                    continue
+            segs.append((s0, s1))
+        cand = [s for s in segs if 0.25 * H <= s[0] <= 0.65 * H]
+        if not cand:
+            return None
+        score = max(cand, key=lambda s: s[1] - s[0])             # the score digits
+        below = [s for s in segs if score[1] < s[0] < score[1] + 0.25 * H]
+        if not below:
+            return None                                          # no fouls row: leave the crop alone
+        fouls = below[0]
+        if fouls[0] - score[1] < 2:
+            return None
+        wht = (rs > 150) & (gs > 150) & (bs > 140)
+        wp = wht.sum(axis=1)
+        thr = 0.18 * (x1 - x0 + 1)
+        cut = (score[1] + fouls[0]) // 2
+        for y in range(score[1] + 1, fouls[0]):                  # start AFTER the score digits end
+            if wp[y] >= thr and wp[y - 1] < thr:                 # first strong white row = the FOULS label
+                cut = y - 2
+                break
+        return int(max(cut, score[1] + 3))                       # never cut into the score digits
+    except Exception:
+        return None
+
+
+def scoreboard_timeline_crop(img: Image.Image) -> Optional[Image.Image]:
+    box = locate_board(img)
+    if box is None:
+        return None
+    board = img.convert("RGB").crop(box)
+    cut = find_fouls_cut(board)
+    if cut is None or cut < 8:
+        return board
+    return board.crop((0, 0, board.width, cut))
 
 def crop_scoreboard(path: str, *, jpeg_quality: int = 92) -> Optional[bytes]:
-    """Return a tight scoreboard crop (fouls row removed) as JPEG bytes, or None.
+    """Return the scoreboard crop (fouls row removed) as JPEG bytes, or None.
 
-    Never raises. Returns None whenever a board is not confidently found so the
-    caller can fall back to the existing overlay strips.
+    This is the entry point the score-timeline worker calls. Never raises: None tells the
+    caller to fall back to the existing overlay strips.
     """
     try:
-        from PIL import Image
         img = Image.open(path).convert("RGB")
-        box = _find_board_box(img)
-        if box is None:
+        crop = scoreboard_timeline_crop(img)
+        if crop is None:
             return None
-        left, top, right, bottom = box
-        crop = img.crop((left, top, right, bottom))
         buf = io.BytesIO()
         crop.save(buf, format="JPEG", quality=int(jpeg_quality))
         return buf.getvalue()
     except Exception as e:  # a bad frame must never sink the score pass
         logger.warning("[scoreboard_crop] crop failed for %s: %s", path, e)
         return None
-
-
-def _runs(flags) -> list:
-    """Contiguous True runs in a 1-D boolean array as (start, end_exclusive)."""
-    import numpy as np
-    flags = np.asarray(flags, dtype=bool)
-    if not flags.any():
-        return []
-    edges = np.flatnonzero(np.diff(np.concatenate(([False], flags, [False])).astype(np.int8)))
-    return [(int(edges[i]), int(edges[i + 1])) for i in range(0, len(edges), 2)]
-
-
-def _find_board_box(img) -> Optional[Box]:
-    """Locate the scoreboard panel and return the native-pixel crop box with the
-    fouls row removed, or None. Factored out so unit tests can assert geometry
-    without decoding JPEG bytes. Never raises on normal image input."""
-    import numpy as np
-    from PIL import Image
-
-    W, H = img.size
-    if W < 80 or H < 80:
-        return None
-
-    scale = max(1, round(W / _DETECT_W))
-    dw, dh = max(1, W // scale), max(1, H // scale)
-    small = img.resize((dw, dh), Image.BILINEAR)
-    a = np.asarray(small, dtype=np.int16)
-    r, g, b = a[:, :, 0], a[:, :, 1], a[:, :, 2]
-
-    # Colour masks. Amber / yellow LED (game clock): bright, red at least green,
-    # low blue. Red LED (score + foul digits): strong red, weak green and blue.
-    # Dark panel: the black board housing behind the digits.
-    amber = (r >= 150) & (g >= 90) & (b <= 110) & (r - b >= 60) & (r >= g - 10)
-    red = (r >= 110) & (g <= 95) & (b <= 95) & (r - g >= 45) & (r - b >= 45)
-    dark = (r <= 95) & (g <= 95) & (b <= 95)
-
-    # 1. Find the amber game clock, the anchor band.
-    amber_per_row = amber.sum(axis=1)
-    if int(amber_per_row.max(initial=0)) < 3:
-        return None
-    a_thresh = max(3.0, float(amber_per_row.max()) * 0.25)
-    bands = _runs(amber_per_row >= a_thresh)
-
-    cand = []
-    for (r0, r1) in bands:
-        band = amber[r0:r1, :]
-        cols = np.flatnonzero(band.any(axis=0))
-        if cols.size == 0:
-            continue
-        c0, c1 = int(cols[0]), int(cols[-1]) + 1
-        width, height = c1 - c0, r1 - r0
-        # The game clock is a wide, short block of digits, not a tall amber blob.
-        if width < height * 1.3:
-            continue
-        cand.append({"r0": r0, "r1": r1, "c0": c0, "c1": c1,
-                     "count": int(band.sum()), "w": width, "h": max(1, height)})
-    if not cand:
-        return None
-
-    # Topmost band whose amber mass is at least 60% of the biggest, so the smaller,
-    # lower PLAYER-FOUL amber digits never steal the anchor from the game clock.
-    max_count = max(c["count"] for c in cand)
-    strong = [c for c in cand if c["count"] >= 0.60 * max_count]
-    clock = min(strong, key=lambda c: c["r0"])
-
-    # 2. Confirm a dark panel with red digits under the clock.
-    pad_c = int(0.12 * (clock["c1"] - clock["c0"]))
-    bc0 = max(0, clock["c0"] - pad_c)
-    bc1 = min(dw, clock["c1"] + pad_c)
-    search_top = clock["r0"]
-    search_bot = min(dh, clock["r1"] + clock["h"] * 10)
-
-    region_red = red[search_top:search_bot, bc0:bc1]
-    region_dark = dark[search_top:search_bot, bc0:bc1]
-    if region_red.size == 0:
-        return None
-
-    red_per_row = region_red.sum(axis=1)
-    if int(red_per_row.max(initial=0)) < 3:
-        return None  # a clock but no red digits beneath it is not a score panel
-    r_thresh = max(3.0, float(red_per_row.max()) * 0.25)
-    red_bands = _runs(red_per_row >= r_thresh)  # offsets within the search window
-    if not red_bands:
-        return None
-
-    # 3. Score row is the densest red band; a red band just below it is the fouls row
-    #    (bounded so a distant red object lower on court is not taken for fouls).
-    def _band_count(rb):
-        return int(region_red[rb[0]:rb[1], :].sum())
-
-    score_band = max(red_bands, key=_band_count)
-    score_top, score_bot = score_band
-    score_h = max(1, score_bot - score_top)
-    below = [rb for rb in red_bands
-             if rb[0] >= score_bot and rb[0] - score_bot <= score_h * 3]
-    fouls_band = min(below, key=lambda rb: rb[0]) if below else None
-
-    # Confirm a dark panel over the actual board extent (clock down to the lowest
-    # digit row). A lone red jersey on a bright court is not a mostly-dark panel.
-    last_bottom = max(score_bot, fouls_band[1] if fouls_band else score_bot)
-    if float(region_dark[:last_bottom, :].mean()) < 0.30:
-        return None
-
-    # 4. Build the crop box in detection coords, then map to native pixels.
-    board_top = max(0, clock["r0"] - clock["h"] // 2)
-    if fouls_band is not None:
-        # Cut in the gap above the foul digits (and above the white FOULS label),
-        # never into the score digits.
-        gap = fouls_band[0] - score_bot
-        cut = score_bot + max(1, int(gap * 0.35))
-        board_bot = min(search_bot, search_top + cut)
-    else:
-        # No fouls row, so keep the board uncut, down past the score row.
-        board_bot = min(search_bot, search_top + score_bot + clock["h"])
-
-    if board_bot - board_top < 6 or bc1 - bc0 < 10:
-        return None
-
-    nx0 = max(0, bc0 * scale)
-    nx1 = min(W, bc1 * scale)
-    ny0 = max(0, board_top * scale)
-    ny1 = min(H, board_bot * scale)
-    if nx1 - nx0 < 8 or ny1 - ny0 < 8:
-        return None
-    return (nx0, ny0, nx1, ny1)
