@@ -28,3 +28,4 @@ from .agent_approval import AgentApproval
 from .analysis_run import AnalysisRunArchive
 from .privacy_request import PrivacyRequest
 from .halftime_lead import HalftimePdfLead
+from .halftime_loop import HalftimeLoopRun
