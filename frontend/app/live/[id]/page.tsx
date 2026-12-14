@@ -450,6 +450,16 @@ export default function LoggerPage() {
           <p style={{ fontSize: 11.5, color: 'var(--text3)', margin: '8px 0 14px', textAlign: 'center' }}>
             {isBB ? 'First half only.' : 'First half only (Q1 and Q2).'} Tap it at the break.
           </p>
+          {isBB && (
+            <Link href={`/live/${sessionId}/halftime`} data-testid="halftime-loop-link" style={{
+              width: '100%', minHeight: 50, borderRadius: 10, marginBottom: 14, cursor: 'pointer',
+              border: '1px solid var(--gold)', background: 'transparent', color: 'var(--gold)',
+              fontSize: 15, fontWeight: 800, textDecoration: 'none',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+            }}>
+              <ClipboardList size={17} /> Halftime Loop (plan vs first half)
+            </Link>
+          )}
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
             <span style={lbl}>Other report</span>
             <span style={{ fontSize: 11, color: 'var(--text3)' }}>as of {isBB ? (period === 'OT' ? 'OT' : `Half ${period}`) : (period === 'OT' ? 'OT' : `Q${period}`)}</span>
