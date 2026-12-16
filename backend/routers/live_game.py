@@ -46,6 +46,7 @@ from backend.models.user import User
 from backend.models.organization import Organization
 from backend.models.game import Game
 from backend.models.event import Event
+from backend.models.live_session_state import LiveSessionState
 from backend.models.job import Job
 from backend.models.report import TendencyReport
 from backend.services.auth import get_current_user, get_current_org
@@ -143,6 +144,29 @@ async def _meta_event(db: AsyncSession, game_id, org_id) -> Optional[Event]:
     return result.scalar_one_or_none()
 
 
+async def _load_state(db: AsyncSession, game_id, org_id) -> Optional[LiveSessionState]:
+    result = await db.execute(
+        select(LiveSessionState).where(
+            LiveSessionState.game_id == game_id,
+            LiveSessionState.organization_id == org_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+def _state_payload(st: Optional[LiveSessionState]) -> Optional[Dict[str, Any]]:
+    if not st:
+        return None
+    return {
+        "format": st.format,
+        "period": st.period,
+        "possession": st.possession,
+        "arrow": st.arrow,
+        "state": st.state or {},
+        "updated_at": st.updated_at.isoformat() if st.updated_at else None,
+    }
+
+
 async def _load_play(db: AsyncSession, event_id: str, org_id) -> Event:
     result = await db.execute(
         select(Event).where(
@@ -238,6 +262,16 @@ class PlayEntry(BaseModel):
 class PlaysBatch(BaseModel):
     session_id: str
     plays: List[PlayEntry] = []
+
+
+class SessionStateBody(BaseModel):
+    """The possession snapshot the client reducer computes, persisted server-side so a
+    reload/dead-zone/second device resumes exactly. `state` is the full PossessionState."""
+    format: Optional[str] = None             # quarters_4 (NFHS, default) | halves_2 (NCAA men)
+    period: Optional[int] = None
+    possession: Optional[str] = None         # us | them | null before the opening tip
+    arrow: Optional[str] = None
+    state: Optional[Dict[str, Any]] = None
 
 
 class PlayEdit(BaseModel):
@@ -549,6 +583,7 @@ async def get_session(
         ).order_by(Event.created_at.asc())
     )
     plays = [_event_to_play(e) for e in plays_result.scalars().all()]
+    state = await _load_state(db, game.id, user.organization_id)
     return {
         "session_id": str(game.id),
         "sport": game.sport,
@@ -556,7 +591,43 @@ async def get_session(
         "status": game.status,
         "config": (meta.extra_data if meta else {}) or {},
         "plays": plays,
+        # Server-authoritative possession snapshot (Phase 1). Null for a session that has
+        # not logged possession state yet (e.g. an older game, or a football session).
+        "possession_state": _state_payload(state),
     }
+
+
+# ── possession state ─────────────────────────────────────────────────────────
+@router.put("/session/{session_id}/state")
+async def put_session_state(
+    session_id: str,
+    body: SessionStateBody,
+    user: User = Depends(get_current_user),
+    _org: Organization = Depends(live_tracker_org),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upsert the server-authoritative possession snapshot (Phase 1). Write route, so it
+    is $7-gated like the other logging routes. The client reducer is the single source of
+    truth for live play; this persists its latest snapshot for resume/sync."""
+    game = await _load_session(db, session_id, user.organization_id)
+    st = await _load_state(db, game.id, user.organization_id)
+    if st is None:
+        st = LiveSessionState(game_id=game.id, organization_id=user.organization_id)
+        db.add(st)
+    if body.format is not None:
+        st.format = body.format
+    if body.period is not None:
+        st.period = body.period
+    if body.possession is not None:
+        st.possession = body.possession
+    if body.arrow is not None:
+        st.arrow = body.arrow
+    if body.state is not None:
+        st.state = body.state
+        flag_modified(st, "state")
+    await db.commit()
+    await db.refresh(st)
+    return {"session_id": str(game.id), "possession_state": _state_payload(st)}
 
 
 # ── logging ──────────────────────────────────────────────────────────────────

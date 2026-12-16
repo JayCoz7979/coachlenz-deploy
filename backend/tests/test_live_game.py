@@ -11,6 +11,7 @@ import pytest
 
 from backend.routers.live_game import (
     _side_from_possession, _play_to_event, _event_to_play, PlayEntry, _scope_filter,
+    _state_payload,
 )
 from backend.workers.worker_reports import _apply_event_filter
 
@@ -321,3 +322,33 @@ def test_defense_outcome_is_kept():
     p = PlayEntry(possession="them", opp_play_type="Run", opp_outcome="Touchdown Allowed")
     x = _play_to_event(ORG, GAME, p).extra_data
     assert x["opp_outcome"] == "Touchdown Allowed"
+
+
+# ── possession-state snapshot serialization (Phase 1) ────────────────────────
+def test_state_payload_none_is_none():
+    assert _state_payload(None) is None
+
+
+def test_state_payload_serializes_snapshot():
+    from datetime import datetime, timezone
+    st = types.SimpleNamespace(
+        format="quarters_4", period=2, possession="them", arrow="us",
+        state={"possession": "them", "teamFouls": {"us": 1, "them": 3}},
+        updated_at=datetime(2026, 12, 15, 19, 30, tzinfo=timezone.utc),
+    )
+    out = _state_payload(st)
+    assert out["format"] == "quarters_4"
+    assert out["period"] == 2
+    assert out["possession"] == "them"
+    assert out["arrow"] == "us"
+    assert out["state"]["teamFouls"]["them"] == 3
+    assert out["updated_at"].startswith("2026-12-15T19:30")
+
+
+def test_state_payload_tolerates_empty_state():
+    st = types.SimpleNamespace(format="halves_2", period=1, possession=None, arrow=None,
+                               state=None, updated_at=None)
+    out = _state_payload(st)
+    assert out["state"] == {}
+    assert out["possession"] is None
+    assert out["updated_at"] is None
