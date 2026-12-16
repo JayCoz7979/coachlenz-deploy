@@ -94,6 +94,10 @@ export default function LiveSetupPage() {
   const [termSystems, setTermSystems] = useState<TermSystem[]>(['gap_letters'])
   const [customRoutes, setCustomRoutes] = useState('')
   const [leagueFormat, setLeagueFormat] = useState('7-on-7')
+  // Basketball game format drives the possession reducer's bonus/period rules:
+  // quarters_4 = NFHS high school (bonus on the 5th team foul each quarter, no 1-and-1),
+  // halves_2   = NCAA men (1-and-1 on the 7th team foul, double bonus on the 10th, per half).
+  const [bbFormat, setBbFormat] = useState('quarters_4')
   const [ourRoster, setOurRoster] = useState('')
   const [oppRoster, setOppRoster] = useState('')
 
@@ -146,7 +150,8 @@ export default function LiveSetupPage() {
         field_surface: isFootball ? (surface || null) : null,
         terminology_system: isFootball ? (termSystems.length ? termSystems.join(',') : 'gap_letters') : null,
         custom_routes: isFootball ? customRoutes.split(',').map(s => s.trim()).filter(Boolean) : [],
-        league_format: sport === 'flag_football' ? leagueFormat : null,
+        league_format: sport === 'basketball' ? bbFormat
+          : sport === 'flag_football' ? leagueFormat : null,
         our_roster: parseRoster(ourRoster),
         opponent_roster: parseRoster(oppRoster),
       })
@@ -265,6 +270,27 @@ export default function LiveSetupPage() {
                 <div><span style={lbl}>League format</span><Chips options={LEAGUE_FORMATS.map(f => ({ value: f, label: f }))} value={leagueFormat} onChange={setLeagueFormat} /></div>
               )}
             </div>
+          </div>
+        )}
+
+        {sport === 'basketball' && (
+          <div style={card}>
+            <div style={section}>Game format</div>
+            <div><span style={lbl}>Level</span>
+              <Chips
+                options={[
+                  { value: 'quarters_4', label: 'High school — 4 quarters' },
+                  { value: 'halves_2', label: 'College men — 2 halves (1-and-1)' },
+                ]}
+                value={bbFormat}
+                onChange={setBbFormat}
+              />
+            </div>
+            <p style={{ color: 'var(--text3)', fontSize: 12, margin: '10px 0 0' }}>
+              Sets the bonus and period rules: high school shoots two on the 5th team foul each
+              quarter (no 1-and-1); college men shoot a 1-and-1 on the 7th and a double bonus on
+              the 10th, per half.
+            </p>
           </div>
         )}
 

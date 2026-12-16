@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   initialState, applyEvent, allowedKinds, other, newTimeline, step, undo, current,
+  stateFromPlays, playsHaveEvents,
   type PossessionState, type LoggerEvent, type GameFormat,
 } from '../components/live/possession.ts'
 
@@ -254,4 +255,107 @@ test('UNDO never pops the initial state and a no-op event is never pushed', () =
 test('other() swaps teams', () => {
   assert.equal(other('us'), 'them')
   assert.equal(other('them'), 'us')
+})
+
+// ── FAIL #16 regressions: undo is server-authoritative, derived from the play log ──────────
+// The live screen derives the possession state from the persisted play log (each play carries
+// its reducer event in `poss_event`); undo = replay one fewer play; a reload = rebuild from the
+// log. These model that exactly, for the three sequences Night Rider verified failing.
+const logOf = (...events: LoggerEvent[]) => events.map(e => ({ poss_event: e }))
+
+test('rebuild from the play log reproduces the exact live state (reload-proof)', () => {
+  const events: LoggerEvent[] = [
+    { kind: 'opening_tip', possession: 'us' },
+    { kind: 'made_fg' },
+    { kind: 'turnover' },
+    { kind: 'missed_shot' },
+    { kind: 'rebound', rebound: 'offensive' },
+  ]
+  const live = events.reduce(applyEvent, initialState({ format: 'quarters_4' }))
+  assert.deepStrictEqual(stateFromPlays(logOf(...events), 'quarters_4'), live)
+})
+
+test('FAIL #16 — undo End of Period restores the prior period AND both team-foul counts', () => {
+  const base: LoggerEvent[] = [
+    { kind: 'opening_tip', possession: 'us' },
+    { kind: 'end_period' },                               // into period 2
+  ]
+  for (let i = 0; i < 5; i++) base.push({ kind: 'foul', foulType: 'common', on: 'them' }) // them -> 5 (5th = bonus)
+  base.push({ kind: 'free_throw', made: true }, { kind: 'free_throw', made: true })        // resolve the trip
+  const atP2 = stateFromPlays(logOf(...base), 'quarters_4')
+  assert.equal(atP2.period, 2)
+  assert.equal(atP2.teamFouls.them, 5)
+  assert.equal(atP2.ftTrip, null)
+
+  const full = [...base, { kind: 'end_period' } as LoggerEvent]
+  const ended = stateFromPlays(logOf(...full), 'quarters_4')
+  assert.equal(ended.period, 3)
+  assert.deepEqual(ended.teamFouls, { us: 0, them: 0 })
+
+  // UNDO end-of-period = drop the last play and rebuild -> back to period 2 with them at 5.
+  const undone = stateFromPlays(logOf(...full.slice(0, -1)), 'quarters_4')
+  assert.equal(undone.period, 2)
+  assert.equal(undone.teamFouls.them, 5)
+  assert.deepStrictEqual(undone, atP2)
+})
+
+test('FAIL #16 — undo a bonus free throw restores the FT screen and the pre-flip possession', () => {
+  const toBonus: LoggerEvent[] = [{ kind: 'opening_tip', possession: 'us' }]
+  for (let i = 0; i < 5; i++) toBonus.push({ kind: 'foul', foulType: 'common', on: 'them' }) // us shoots the 5th-foul bonus
+  const st = (e: LoggerEvent[]) => stateFromPlays(logOf(...e), 'quarters_4')
+
+  const atTrip = st(toBonus)
+  assert.equal(atTrip.ftTrip?.attempts, 2)
+  assert.equal(atTrip.ftTrip?.taken, 0)       // "Free throw 1 of 2"
+  assert.equal(atTrip.possession, 'us')
+
+  const afterFt1 = st([...toBonus, { kind: 'free_throw', made: true }])
+  assert.equal(afterFt1.ftTrip?.taken, 1)     // "Free throw 2 of 2"
+  assert.equal(afterFt1.possession, 'us')     // first make does NOT flip
+
+  const full = [...toBonus, { kind: 'free_throw', made: true }, { kind: 'free_throw', made: true }]
+  const afterFt2 = st(full)
+  assert.equal(afterFt2.ftTrip, null)
+  assert.equal(afterFt2.possession, 'them')   // final make flips -> THEIR BALL
+
+  // UNDO the final (2nd) FT -> back to "2 of 2", OUR BALL.
+  const undo2 = st(full.slice(0, -1))
+  assert.equal(undo2.ftTrip?.taken, 1)
+  assert.equal(undo2.ftTrip?.attempts, 2)
+  assert.equal(undo2.possession, 'us')
+  assert.deepStrictEqual(undo2, afterFt1)
+
+  // UNDO the first FT -> back to "1 of 2", OUR BALL.
+  const undo1 = st([...toBonus, { kind: 'free_throw', made: true }].slice(0, -1))
+  assert.equal(undo1.ftTrip?.taken, 0)
+  assert.equal(undo1.ftTrip?.attempts, 2)
+  assert.equal(undo1.possession, 'us')
+  assert.deepStrictEqual(undo1, atTrip)
+})
+
+test('FAIL #16 — undo is reload-proof, and legacy plays (no events) are detected', () => {
+  const events: LoggerEvent[] = [
+    { kind: 'opening_tip', possession: 'them' },
+    { kind: 'missed_shot' },
+    { kind: 'rebound', rebound: 'defensive' },
+    { kind: 'made_fg' },
+  ]
+  const prior = events.slice(0, -1).reduce(applyEvent, initialState({ format: 'halves_2' }))
+  // "undo then reload" = rebuild from the shortened log; must equal the in-memory prior state.
+  assert.deepStrictEqual(stateFromPlays(logOf(...events.slice(0, -1)), 'halves_2'), prior)
+  // a possession-screen game is distinguishable from a legacy (pre-reducer) game.
+  assert.equal(playsHaveEvents(logOf(...events)), true)
+  assert.equal(playsHaveEvents([{}, { poss_event: null }]), false)
+})
+
+test('format reaches the reducer end to end: halves_2 bonus is the 7th, quarters_4 the 5th', () => {
+  // The setup selector persists the format; stateFromPlays keys the bonus off it. This is the
+  // path FAIL #14 unblocks — the halves rules were correct but unreachable without a selector.
+  const sixFouls = Array.from({ length: 6 }, (): LoggerEvent => ({ kind: 'foul', foulType: 'common', on: 'them' }))
+  const tip: LoggerEvent = { kind: 'opening_tip', possession: 'us' }
+  assert.equal(stateFromPlays(logOf(tip, ...sixFouls), 'halves_2').ftTrip, null)              // 6 fouls, no bonus yet
+  assert.equal(stateFromPlays(logOf(tip, ...sixFouls, { kind: 'foul', foulType: 'common', on: 'them' }), 'halves_2').ftTrip?.oneAndOne, true)
+  // same six fouls in NFHS quarters: the 5th already opened a two-shot bonus (no 1-and-1).
+  assert.equal(stateFromPlays(logOf(tip, ...sixFouls.slice(0, 5)), 'quarters_4').ftTrip?.attempts, 2)
+  assert.equal(stateFromPlays(logOf(tip, ...sixFouls.slice(0, 5)), 'quarters_4').ftTrip?.oneAndOne, false)
 })

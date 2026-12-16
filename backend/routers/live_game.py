@@ -107,6 +107,12 @@ _EXTRA_KEYS = (
     "defensive_rebound",
     # basketball special situations
     "special_situation", "set_play_name", "intended_outcome",
+    # basketball possession reducer event (Phase 1). Each basketball play carries the
+    # LoggerEvent that produced it, so the client rebuilds the EXACT possession state by
+    # replaying the play log on load — undo is server-authoritative and survives a reload
+    # / second device instead of relying on an in-memory timeline. Opaque to the tendency
+    # engine and report writer (they read the vocabulary fields above).
+    "poss_event",
     # logging metadata
     "penalty_type", "penalty_on", "penalty_jersey", "is_quick_log", "client_uid",
 )
