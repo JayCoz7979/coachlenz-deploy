@@ -115,6 +115,7 @@ from backend.models.comms import Playlist, PlaylistClip  # noqa: E402
 from backend.models.report_chat import ReportChatMessage  # noqa: E402
 from backend.models.source_connection import SourceConnection  # noqa: E402
 from backend.models.legal import LegalAcceptance  # noqa: E402
+from backend.models.live_session_state import LiveSessionState  # noqa: E402
 from backend.services.legal import DOCUMENT_VERSIONS  # noqa: E402
 from backend.services.auth import hash_password, create_access_token  # noqa: E402
 from backend.services.encryption import encrypt_json  # noqa: E402
@@ -155,7 +156,7 @@ TABLES = [Organization.__table__, User.__table__, Game.__table__,
           Event.__table__, TendencyReport.__table__, Job.__table__, AgentLog.__table__,
           Clip.__table__, Team.__table__, RosterPlayer.__table__, GradeAnnotation.__table__,
           Playlist.__table__, PlaylistClip.__table__, ReportChatMessage.__table__,
-          SourceConnection.__table__, LegalAcceptance.__table__]
+          SourceConnection.__table__, LegalAcceptance.__table__, LiveSessionState.__table__]
 
 # Swap the Postgres-only types on just the tables we create.
 for _t in TABLES:

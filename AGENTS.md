@@ -48,7 +48,12 @@ mode, and reports tool failures honestly instead of fabricating a result.
   without a human-approval gate** in front of it. The registry is the single source of
   truth shared by the API loop and the MCP server, so a mutating tool would be exposed
   everywhere at once.
-- The free Live Game Logger and film analysis behavior must not change; the agent only
-  reads and reports.
+- The CoachLenz Operator agent only reads and reports. It never writes to, mutates, or
+  changes the behavior of the Live Game Logger / Live Tracker, the film-analysis and
+  breakdown pipeline, billing (including the $7 Live Tracker unlock gate), or any org data;
+  those stay read-only to the agent. This rule constrains the **agent**, not the product
+  itself — the Live Tracker product surface is owner-directed and evolves by product brief
+  and human-reviewed PR (e.g. the possession-flow rebuild), which the agent must never do on
+  its own.
 
 Powered by [Cosby AI Solutions](https://cosbyaisolutions.com).
