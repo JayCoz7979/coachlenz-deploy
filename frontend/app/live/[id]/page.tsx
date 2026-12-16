@@ -15,16 +15,21 @@ import { SPORT_META } from '@/lib/sports'
 import {
   FB_FORMATIONS, FB_PLAY_TYPES, FB_RUN_CATEGORIES, FLAG_RUSH_TYPES, FB_PASS_RESULTS, FB_OUTCOMES,
   DEF_FRONTS, DEF_COVERAGES, OPP_FORMATIONS, OPP_PLAY_TYPES, DEF_RESULTS, DEF_OUTCOMES,
-  ST_UNITS, ST_RESULTS, BB_BALL_ENTRY, BB_PRIMARY_ACTION, BB_SHOT_RESULT, BB_TURNOVER_TYPE,
-  BB_POSS_RESULT, BB_DEF_SET, BB_OPP_ACTION, BB_DEF_RESULT, BB_SPECIAL, BB_INTENDED,
+  ST_UNITS, ST_RESULTS,
   parseTermSystems, type TermSystem,
 } from '@/components/live/fields'
-import { TapGroup, GapSelector, RushLaneSelector, RouteTree, TargetAreaGrid, ShotZoneCourt } from '@/components/live/Selectors'
+import { TapGroup, GapSelector, RushLaneSelector, RouteTree, TargetAreaGrid } from '@/components/live/Selectors'
 import LiveTrackerPaywall from '@/components/live/Paywall'
 import {
   TAP_MIN, resetEntry, stripForeign, switchPlayType, scoreDelta, applyScore, playSummary,
   restoreFromPlays, paywallFromError, type LoggerMode,
 } from '@/components/live/logic'
+import {
+  type PossessionState, type GameFormat, type Timeline,
+  initialState, newTimeline, current, step, undo as undoTimeline,
+} from '@/components/live/possession'
+import { plan, type Action } from '@/components/live/possessionRows'
+import PossessionScreen from '@/components/live/PossessionScreen'
 import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown } from 'lucide-react'
 
 type Cur = Record<string, any>
@@ -77,6 +82,27 @@ const formatClockInput = (raw?: string): string => {
   const ss = Number(d.slice(-2)) > 59 ? '59' : d.slice(-2)
   return `${d.slice(0, d.length - 2)}:${ss}`
 }
+// Phase 1 default is NFHS 4-quarter basketball; college men's 2-half is the only other
+// level with its own bonus rules today. A full in-app format selector lands in Phase 4.
+const pickBbFormat = (cfg?: { league_format?: string } | null): GameFormat =>
+  (cfg?.league_format === 'halves_2' || cfg?.league_format === 'college_men') ? 'halves_2' : 'quarters_4'
+
+// Build the possession timeline at load. The server snapshot (if any) is authoritative and
+// restores the exact live state; otherwise we open a fresh state at the restored period and
+// possession so a reload mid-game doesn't reset the arrow/fouls to tip-off.
+function seedTimeline(
+  cfg: { league_format?: string } | null,
+  snapshot: { state?: any } | null | undefined,
+  restored: { period: string | null; mode: LoggerMode | null },
+): Timeline {
+  if (snapshot && snapshot.state && typeof snapshot.state === 'object' && Object.keys(snapshot.state).length) {
+    return newTimeline(snapshot.state as PossessionState)
+  }
+  const fmt = pickBbFormat(cfg)
+  const period = restored.period === 'OT' ? 3 : (Number(restored.period) || 1)
+  const possession = restored.mode === 'them' ? 'them' : 'us'
+  return newTimeline(initialState({ format: fmt, period, possession }))
+}
 
 export default function LoggerPage() {
   const { user, isLoading, fetchMe } = useAuth()
@@ -104,6 +130,10 @@ export default function LoggerPage() {
   // $7 Live Tracker gate. The server refuses every write for an unpaid org; when it
   // does, the entry panel is replaced by the paywall (the log stays readable).
   const [locked, setLocked] = useState<string | null>(null)
+  // Basketball possession timeline (Phase 1). The parent owns it alongside `plays` so a tap
+  // (append a play) and the possession advance move together and can never desync; UNDO pops
+  // both. Seeded on load from the server snapshot, else from the restored last play.
+  const [tl, setTl] = useState<Timeline>(() => newTimeline())
 
   const playsRef = useRef<Play[]>([])
   const syncing = useRef(false)
@@ -161,6 +191,11 @@ export default function LoggerPage() {
       setScoreUs(restored.scoreUs); setScoreThem(restored.scoreThem)
       if (restored.period) setPeriod(restored.period)
       if (restored.mode) setModeRaw(restored.mode)
+      // Seed the possession timeline: prefer the server's authoritative snapshot, else
+      // rebuild an opening state from the restored period/possession of the last play.
+      if (r.data.config?.sport === 'basketball') {
+        setTl(seedTimeline(r.data.config, r.data.possession_state, restored))
+      }
       setOnline(true)
       setTimeout(() => sync(), 0)
     }).catch(e => {
@@ -169,6 +204,7 @@ export default function LoggerPage() {
         setScoreUs(restored.scoreUs); setScoreThem(restored.scoreThem)
         if (restored.period) setPeriod(restored.period)
         if (restored.mode) setModeRaw(restored.mode)
+        if (localCfg.sport === 'basketball') setTl(seedTimeline(localCfg, null, restored))
       }
       // Offline / server error: only hard-fail if we have nothing cached to work from.
       if (localCfg) { setOnline(false) }
@@ -299,6 +335,65 @@ export default function LoggerPage() {
     if (last.event_id) { try { await api.delete(`/live/play/${last.event_id}`) } catch {} }
   }
 
+  // ── basketball possession path (Phase 1) ────────────────────────────────────
+  // The server-authoritative snapshot. Fire-and-forget: the play queue is the durable log, so
+  // a failed/offline snapshot never blocks logging; it is a reload/second-device convenience.
+  const putSnapshot = useCallback((st: PossessionState) => {
+    api.put(`/live/session/${sessionId}/state`, {
+      format: st.format, period: st.period, possession: st.possession, arrow: st.arrow, state: st,
+    }).catch(() => {})
+  }, [sessionId])
+
+  // One tap: plan the event, put any points on the board, log ONE play in the existing BB
+  // vocabulary, advance the possession timeline, and persist the new snapshot.
+  const logEvent = useCallback((action: Action) => {
+    if (!config || locked !== null) return
+    const state = current(tl)
+    const p = plan(state, action)
+    const [nextUs, nextThem] = applyScore(scoreUs, scoreThem, p.points)
+    if (p.points.us || p.points.them) { setScoreUs(nextUs); setScoreThem(nextThem) }
+    const next = step(tl, p.event)
+    const st = current(next)
+    const play: Play = {
+      ...p.row,
+      play_number: plays.length + 1,
+      time_clock: clock || undefined,
+      time_seconds: mmssToSec(clock) ?? undefined,
+      score_us: Number(nextUs) || 0,
+      score_them: Number(nextThem) || 0,
+      half: state.period,                 // tag the play with the period it happened in
+      client_uid: newUid(),
+      synced: false,
+    }
+    setPlays(ps => [...ps, play])
+    setTl(next)
+    setPeriod(String(st.period))
+    putSnapshot(st)
+    setError(''); setOk(p.points.us || p.points.them ? `logged · ${nextUs}-${nextThem}` : 'logged')
+    setTimeout(() => setOk(''), 1200)
+    setTimeout(() => sync(), 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, locked, tl, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot])
+
+  // Undo reverses the last tap: pop the play (rolling the score back unless hand-edited),
+  // step the timeline back to the EXACT prior state, and persist it.
+  const undoEvent = useCallback(async () => {
+    const last = plays[plays.length - 1]
+    if (!last) return
+    setPlays(ps => ps.slice(0, -1))
+    if (String(last.score_us ?? '') === String(Number(scoreUs) || 0) && String(last.score_them ?? '') === String(Number(scoreThem) || 0)) {
+      const prev = plays[plays.length - 2]
+      setScoreUs(String(prev ? Number(prev.score_us) || 0 : 0))
+      setScoreThem(String(prev ? Number(prev.score_them) || 0 : 0))
+    }
+    const back = undoTimeline(tl)
+    setTl(back)
+    const st = current(back)
+    setPeriod(String(st.period))
+    putSnapshot(st)
+    if (last.event_id) { try { await api.delete(`/live/play/${last.event_id}`) } catch {} }
+  }, [plays, scoreUs, scoreThem, tl, putSnapshot])
+
   // Edits are keyed by client_uid (stable offline). A synced play also hits the server;
   // an unsynced (queued) play just updates locally and carries the change when it syncs.
   async function flagPlay(p: Play) {
@@ -390,23 +485,38 @@ export default function LoggerPage() {
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '12px 14px 40px' }}>
         {error && <div style={{ background: 'var(--redl)', color: 'var(--red)', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 13 }}>{error}</div>}
 
-        {/* period + possession */}
-        <div style={card}>
-          <Field label={isBB ? 'Half' : 'Quarter'}>
-            <TapGroup options={periods} value={period} onChange={setPeriod} cols={periods.length} />
-          </Field>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {modeBtn('us', '🏈 Our Ball'.replace('🏈', SPORT_META[sport]?.emoji || '🏈'))}
-            {modeBtn('them', 'Their Ball')}
-            {!isBB && modeBtn('st', 'Special Teams')}
+        {/* period + possession — football keeps the manual quarter/unit selectors; basketball
+            drives possession automatically from the state machine (its banner shows period). */}
+        {!isBB && (
+          <div style={card}>
+            <Field label="Quarter">
+              <TapGroup options={periods} value={period} onChange={setPeriod} cols={periods.length} />
+            </Field>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {modeBtn('us', '🏈 Our Ball'.replace('🏈', SPORT_META[sport]?.emoji || '🏈'))}
+              {modeBtn('them', 'Their Ball')}
+              {modeBtn('st', 'Special Teams')}
+            </div>
           </div>
-          {lateGame && <div style={{ marginTop: 10, fontSize: 12, color: 'var(--gold)', fontWeight: 700 }}>⏱ Late game (&lt;2:00), flagged automatically</div>}
-        </div>
+        )}
 
         {locked !== null && <LiveTrackerPaywall message={locked || undefined} />}
 
         {locked === null && (<>
-        {/* quick log toggle */}
+        {isBB ? (
+          <>
+            {lateGame && <div style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--gold)', fontWeight: 700, textAlign: 'center' }}>⏱ Late game (&lt;2:00), flagged automatically</div>}
+            <PossessionScreen
+              state={current(tl)}
+              hasPlays={plays.length > 0}
+              last3={plays.slice(-3).reverse().map(p => playSummary(p, true))}
+              onAction={logEvent}
+              onUndo={undoEvent}
+              canUndo={plays.length > 0}
+            />
+          </>
+        ) : (<>
+        {/* quick log toggle (football/flag) */}
         <button onClick={toggleQuick} style={{
           width: '100%', minHeight: 48, borderRadius: 8, marginBottom: 12, cursor: 'pointer', fontWeight: 700, fontSize: 13,
           border: '1px solid ' + (quick ? 'var(--gold)' : 'var(--border2)'),
@@ -417,9 +527,7 @@ export default function LoggerPage() {
         {/* ENTRY PANEL */}
         <div style={card}>
           {quick ? (
-            <QuickPanel isBB={isBB} cur={cur} set={set} />
-          ) : isBB ? (
-            <BasketballPanel mode={mode} cur={cur} set={set} lateGame={lateGame} roster={roster} />
+            <QuickPanel isBB={false} cur={cur} set={set} />
           ) : (
             <FootballPanel mode={mode} sport={sport} isFlag={isFlag} systems={systems} customRoutes={config.custom_routes} cur={cur} set={set} roster={roster} />
           )}
@@ -436,6 +544,7 @@ export default function LoggerPage() {
             }}><Undo2 size={16} /> Undo</button>
           </div>
         </div>
+        </>)}
 
         {/* REPORTS: the Halftime Sheet is the first-class action; other scopes below. */}
         <div style={{ ...card, marginBottom: 16 }}>
@@ -649,53 +758,6 @@ function FootballPanel({ mode, sport, isFlag, systems, customRoutes, cur, set, r
           <Field label="Result"><TapGroup options={DEF_RESULTS} value={cur.result} onChange={v => set('result', v)} cols={3} /></Field>
           <Field label="Yards allowed"><input style={{ ...input, maxWidth: 140 }} inputMode="numeric" value={cur.yards_gained ?? ''} onChange={e => set('yards_gained', e.target.value)} /></Field>
           <Field label="Outcome"><TapGroup options={DEF_OUTCOMES} value={cur.opp_outcome} onChange={v => set('opp_outcome', v)} cols={2} /></Field>
-        </>
-      )}
-    </>
-  )
-}
-
-// ── BASKETBALL panel ─────────────────────────────────────────────────────────
-function BasketballPanel({ mode, cur, set, lateGame, roster }: any) {
-  const isDef = mode === 'them'
-  return (
-    <>
-      {!isDef ? (
-        <>
-          <div style={{ display: 'flex', gap: 14, marginBottom: 12 }}>
-            <Jersey label="Ball handler #" value={cur.ball_handler_jersey} onChange={v => set('ball_handler_jersey', v)} />
-            <Jersey label="Shooter #" value={cur.shooter_jersey} onChange={v => set('shooter_jersey', v)} />
-          </div>
-          <Field label="Ball entry"><TapGroup options={BB_BALL_ENTRY} value={cur.ball_entry} onChange={v => set('ball_entry', v)} cols={3} /></Field>
-          <Field label="Primary action"><TapGroup options={BB_PRIMARY_ACTION} value={cur.primary_action} onChange={v => set('primary_action', v)} cols={3} /></Field>
-          <Field label="Shot zone (tap the court)"><ShotZoneCourt value={cur.shot_zone} onChange={v => set('shot_zone', v)} onPoint={p => { set('shot_x', p.x); set('shot_y', p.y) }} /></Field>
-          <Field label="Shot result"><TapGroup options={BB_SHOT_RESULT} value={cur.shot_result} onChange={v => { set('shot_result', v); set('result', v) }} cols={3} /></Field>
-          {/turnover/i.test(String(cur.shot_result || '')) && (
-            <Field label="Turnover type"><TapGroup options={BB_TURNOVER_TYPE} value={cur.turnover_type} onChange={v => set('turnover_type', v)} cols={3} /></Field>
-          )}
-          <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
-            <TapGroup options={[{ value: 'oreb', label: 'Off. Rebound' }]} value={cur.offensive_rebound ? 'oreb' : ''} onChange={() => set('offensive_rebound', !cur.offensive_rebound)} cols={1} />
-          </div>
-          <Field label="Possession result"><TapGroup options={BB_POSS_RESULT} value={cur.possession_result} onChange={v => set('possession_result', v)} cols={3} /></Field>
-          {lateGame && <Field label="Intended outcome"><TapGroup options={BB_INTENDED} value={cur.intended_outcome} onChange={v => set('intended_outcome', v)} cols={4} /></Field>}
-        </>
-      ) : (
-        <>
-          <Field label="Our defensive set"><TapGroup options={BB_DEF_SET} value={cur.defensive_set} onChange={v => set('defensive_set', v)} cols={2} /></Field>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <Field label="Pressure"><TapGroup options={['Yes', 'No']} value={cur.pressure_applied} onChange={v => set('pressure_applied', v)} cols={2} /></Field>
-            <Field label="Help D"><TapGroup options={['Yes', 'No']} value={cur.help_defense} onChange={v => set('help_defense', v)} cols={2} /></Field>
-          </div>
-          <div style={{ display: 'flex', gap: 14, marginBottom: 12 }}>
-            <Jersey label="Opp handler #" value={cur.opp_ball_handler} onChange={v => set('opp_ball_handler', v)} />
-            <Jersey label="Opp shooter #" value={cur.opp_shooter} onChange={v => set('opp_shooter', v)} />
-          </div>
-          <Field label="Opp primary action"><TapGroup options={BB_OPP_ACTION} value={cur.opp_primary_action} onChange={v => set('opp_primary_action', v)} cols={3} /></Field>
-          <Field label="Shot zone allowed (tap the court)"><ShotZoneCourt value={cur.shot_zone_allowed} onChange={v => set('shot_zone_allowed', v)} onPoint={p => { set('shot_x', p.x); set('shot_y', p.y) }} /></Field>
-          <Field label="Result"><TapGroup options={BB_DEF_RESULT} value={cur.result} onChange={v => set('result', v)} cols={3} /></Field>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <TapGroup options={[{ value: 'dreb', label: 'Def. Rebound' }]} value={cur.defensive_rebound ? 'dreb' : ''} onChange={() => set('defensive_rebound', !cur.defensive_rebound)} cols={1} />
-          </div>
         </>
       )}
     </>
