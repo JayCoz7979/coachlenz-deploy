@@ -105,6 +105,46 @@ test('technical foul: two FTs, no flip, ball to the shooting team', () => {
   assert.equal(r.state.possession, 'us')         // ball to the team that shot the technicals
 })
 
+test('item 9b (signature): Made 2 -> And-1 -> FT MISSED -> Offensive rebound returns the ball to the SCORING team', () => {
+  // The exact tap sequence from the amended checklist. The made basket flips the ball to
+  // the defense; the and-1 FT is tagged to the scoring team, so a missed and-1 that is
+  // offensive-rebounded returns possession to the SCORERS, not the defenders.
+  const r = run(initialState({ possession: 'us' }), [
+    { kind: 'made', pts: 2 },                         // us scores, ball -> them
+    { kind: 'foul', foulType: 'shooting', madeBasket: true },  // and-1 on us's shooter
+    { kind: 'ft', made: false },                      // missed and-1 -> rebound pending (shooter us)
+    { kind: 'reb', off: true },                       // offensive rebound
+  ])
+  assert.equal(r.us, 2)                               // only the field goal scored
+  assert.equal(r.state.possession, 'us')              // ball back to the scoring team
+  assert.equal(r.state.reboundPending, null)
+})
+
+test('item 9b mirror: a DEFENSIVE rebound off the missed and-1 gives the defenders the ball', () => {
+  const r = run(initialState({ possession: 'us' }), [
+    { kind: 'made', pts: 2 },
+    { kind: 'foul', foulType: 'shooting', madeBasket: true },
+    { kind: 'ft', made: false },
+    { kind: 'reb', off: false },
+  ])
+  assert.equal(r.state.possession, 'them')
+})
+
+test('intentional foul: FTs then possession to the offended (shooting) team regardless of makes', () => {
+  // us commits an intentional foul; them shoots and keeps the ball whether the FTs go in or not.
+  const miss = run(initialState({ possession: 'us' }), [
+    { kind: 'foul', foulType: 'intentional', on: 'us' },
+    { kind: 'ft', made: false }, { kind: 'ft', made: false },
+  ])
+  assert.equal(miss.state.possession, 'them')
+  const make = run(initialState({ possession: 'us' }), [
+    { kind: 'foul', foulType: 'intentional', on: 'us' },
+    { kind: 'ft', made: true }, { kind: 'ft', made: true },
+  ])
+  assert.equal(make.them, 2)
+  assert.equal(make.state.possession, 'them')
+})
+
 test('opening tip sets possession and the arrow to the other team', () => {
   const r = run(initialState(), [{ kind: 'tip', possession: 'them' }])
   assert.equal(r.state.possession, 'them')

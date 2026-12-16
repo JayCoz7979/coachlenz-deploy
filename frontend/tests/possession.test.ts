@@ -119,13 +119,40 @@ test('intentional/flagrant: shots then possession to the offended team, no rebou
   assert.equal(done.possession, 'them')
 })
 
-test('player-control foul: no shots, possession flips, not a bonus-counting foul', () => {
+test('player-control foul (Night Rider ruling): counts toward the team total, shoots nothing even in the bonus, flips', () => {
+  // A player-control foul is a personal foul: it increments the fouling team's team-foul
+  // total (that total drives the bonus for LATER fouls), but it never awards free throws
+  // itself and the ball turns over.
   const s = run(initialState({ possession: 'us' }),
     { kind: 'foul', foulType: 'player_control', on: 'us', player: '12' })
-  assert.equal(s.ftTrip, null)
-  assert.equal(s.possession, 'them')       // turnover
-  assert.equal(s.teamFouls.us, 0)          // does not count toward the bonus
-  assert.equal(s.playerFouls['us#12'], 1)  // still charged to the player
+  assert.equal(s.ftTrip, null)             // no free throws
+  assert.equal(s.possession, 'them')       // turnover: possession flips
+  assert.equal(s.teamFouls.us, 1)          // DOES count toward the team total
+  assert.equal(s.playerFouls['us#12'], 1)  // charged to the player
+
+  // Even when the team is already in bonus territory, a player-control foul shoots nothing
+  // and still increments the count.
+  const inBonus = initialState({ format: 'quarters_4', possession: 'us' })
+  inBonus.teamFouls.us = 5
+  const s2 = applyEvent(inBonus, { kind: 'foul', foulType: 'player_control', on: 'us' })
+  assert.equal(s2.ftTrip, null)            // no bonus shots for a player-control foul
+  assert.equal(s2.teamFouls.us, 6)         // still counts
+  assert.equal(s2.possession, 'them')      // still a turnover
+})
+
+test('player-control fouls accrue to the team total and push a later common foul into the bonus', () => {
+  // Four player-control fouls by "them" (on defenseless offense won't happen, but the count
+  // is per-team) bring them to 4; a 5th common foul by them then triggers the NFHS bonus.
+  let s = initialState({ format: 'quarters_4', possession: 'us' })
+  for (let i = 0; i < 4; i++) {
+    // alternate: them commits a player-control foul while they have the ball
+    s = applyEvent({ ...s, possession: 'them' }, { kind: 'foul', foulType: 'player_control', on: 'them' })
+  }
+  assert.equal(s.teamFouls.them, 4)
+  // now with us on offense, a common foul by them is the 5th -> two-shot bonus
+  s = applyEvent({ ...s, possession: 'us' }, { kind: 'foul', foulType: 'common', on: 'them' })
+  assert.equal(s.teamFouls.them, 5)
+  assert.equal(s.ftTrip?.attempts, 2)
 })
 
 test('NFHS quarters_4: no bonus through 4 team fouls, two shots on the 5th, no 1-and-1, reset each quarter', () => {
@@ -171,6 +198,22 @@ test('halves_2 double bonus on the 10th team foul (no 1-and-1)', () => {
   for (let i = 0; i < 10; i++) s = applyEvent(s, { kind: 'foul', foulType: 'common', on: 'them' })
   assert.equal(s.ftTrip?.attempts, 2)
   assert.equal(s.ftTrip?.oneAndOne, false)
+})
+
+test('halves_2: team fouls reset at the half break', () => {
+  let s = initialState({ format: 'halves_2', possession: 'us' })
+  for (let i = 0; i < 7; i++) s = applyEvent(s, { kind: 'foul', foulType: 'common', on: 'them' })
+  assert.equal(s.teamFouls.them, 7)
+  assert.equal(s.ftTrip?.oneAndOne, true)          // the 7th opened a 1-and-1
+  // The reducer refuses to end the half while a free-throw trip is live, so resolve it first.
+  s = run(s, { kind: 'free_throw', made: true }, { kind: 'free_throw', made: true })
+  assert.equal(s.ftTrip, null)
+  s = applyEvent(s, { kind: 'end_period' })        // end of the first half
+  assert.equal(s.period, 2)
+  assert.deepEqual(s.teamFouls, { us: 0, them: 0 }) // reset for the second half
+  // first common foul of the second half is back out of the bonus (no 1-and-1 yet)
+  s = applyEvent(s, { kind: 'foul', foulType: 'common', on: 'them' })
+  assert.equal(s.ftTrip, null)
 })
 
 test('held ball goes to the arrow team and toggles the arrow — at both levels', () => {

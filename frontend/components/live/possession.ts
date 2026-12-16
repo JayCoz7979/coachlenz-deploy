@@ -106,8 +106,13 @@ export function canApply(state: PossessionState, event: LoggerEvent): boolean {
   return allowedKinds(state).includes(event.kind)
 }
 
-// Is this foul charged to the fouling team's team-foul (bonus) count?
-const countsTowardBonus = (f: FoulType) => f === 'common' || f === 'shooting' || f === 'intentional' || f === 'technical'
+// Every foul in this model — common, shooting, intentional, technical, AND player-control
+// — is a personal/technical foul that counts toward the fouling team's team-foul total for
+// the period. That running total is what drives the bonus for LATER fouls; a foul's own free
+// throws (or lack of them) are decided separately below. A player-control foul therefore
+// counts toward the total but still shoots nothing and turns the ball over.
+const bumpTeamFoul = (state: PossessionState, on: Team) =>
+  ({ ...state.teamFouls, [on]: state.teamFouls[on] + 1 })
 
 /** Bonus trip for a COMMON foul given the fouling team's team-foul count this period, or
  *  null when the team is not yet in the bonus. */
@@ -127,23 +132,19 @@ function applyFoul(state: PossessionState, e: Extract<LoggerEvent, { kind: 'foul
   const playerFouls = { ...state.playerFouls }
   if (e.player) { const k = foulKey(e.on, e.player); playerFouls[k] = (playerFouls[k] || 0) + 1 }
 
-  // A foul logged while a rebound is pending records the foul but does NOT clear the
-  // pending state and does not start a trip (the rebound still must be resolved).
+  // A foul logged while a rebound is pending records the foul (and its team-foul count) but
+  // does NOT clear the pending state and does not start a trip (the rebound must still resolve).
   if (state.reboundPending) {
-    const teamFouls = countsTowardBonus(e.foulType)
-      ? { ...state.teamFouls, [e.on]: state.teamFouls[e.on] + 1 }
-      : state.teamFouls
-    return { ...state, playerFouls, teamFouls }
+    return { ...state, playerFouls, teamFouls: bumpTeamFoul(state, e.on) }
   }
 
-  const teamFouls = countsTowardBonus(e.foulType)
-    ? { ...state.teamFouls, [e.on]: state.teamFouls[e.on] + 1 }
-    : state.teamFouls
+  const teamFouls = bumpTeamFoul(state, e.on)
   const shooter = other(e.on)  // the non-fouling (offended) team shoots any resulting free throws
 
   if (e.foulType === 'player_control') {
-    // Offensive / player-control / team-control foul: no shots, it is a turnover.
-    return { ...state, playerFouls, teamFouls: state.teamFouls, possession: other(state.possession) }
+    // Offensive / player-control / team-control foul: counts toward the team total (above),
+    // awards NO free throws even in the bonus, and the ball turns over.
+    return { ...state, playerFouls, teamFouls, possession: other(state.possession) }
   }
 
   if (e.foulType === 'technical') {
