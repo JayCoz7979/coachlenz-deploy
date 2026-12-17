@@ -709,3 +709,34 @@ async def test_paid_logger_round_trip_isolation_dedupe_and_opponent_reload(pg):
     assert str(game_a) not in [s["session_id"] for s in sessions_b]
     assert await pg.fetchval("SELECT count(*) FROM events WHERE game_id = $1 AND event_type = 'play'", game_a) == 3
     assert await pg.fetchval("SELECT yards_gained FROM events WHERE id = $1", uuid.UUID(ev)) is None
+
+
+@pytest.mark.integration
+@needs_pg
+async def test_abandon_drops_a_live_game_from_the_list_and_is_org_scoped(pg):
+    # The in-app "abandon" control (clears a stuck/mistaken live game). Non-destructive:
+    # it only flips status off "live" so the game leaves the Resume list; the row and its
+    # logged plays stay in the DB. Org-scoped like every other /live path.
+    await _apply(pg, include_065=True)
+    org_a, user_a, game_a = await _seed(pg, "abandon-a", plays=2)
+    org_b, user_b, game_b = await _seed(pg, "abandon-b", plays=0)
+    ta, tb = _token(user_a, org_a), _token(user_b, org_b)
+
+    # Live and listed for its own org.
+    listed = (await _api("GET", "/live/sessions", ta)).json()["sessions"]
+    assert str(game_a) in [s["session_id"] for s in listed]
+
+    # Another org can't abandon it: 404, and it stays live/listed for org A.
+    r = await _api("POST", f"/live/sessions/{game_a}/abandon", tb)
+    assert r.status_code == 404
+    assert await pg.fetchval("SELECT status FROM games WHERE id = $1", game_a) == "live"
+
+    # Owner abandons it: 200 + status abandoned, and it drops off the live list.
+    r = await _api("POST", f"/live/sessions/{game_a}/abandon", ta)
+    assert r.status_code == 200 and r.json()["status"] == "abandoned"
+    listed = (await _api("GET", "/live/sessions", ta)).json()["sessions"]
+    assert str(game_a) not in [s["session_id"] for s in listed]
+
+    # Non-destructive: the row and its 2 logged plays are still in the DB.
+    assert await pg.fetchval("SELECT status FROM games WHERE id = $1", game_a) == "abandoned"
+    assert await pg.fetchval("SELECT count(*) FROM events WHERE game_id = $1 AND event_type = 'play'", game_a) == 2
