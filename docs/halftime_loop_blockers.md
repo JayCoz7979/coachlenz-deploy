@@ -19,8 +19,18 @@ read-only (no credit spend, no `AnalysisUsage` write, no `/auto-detect`).
 > `fouls.our_player_fouls`). A gap's `data_gaps` line now appears **only while that
 > dimension is still empty** (no voice play captured it yet), so the sheet never hides
 > data it has nor claims data it doesn't. Each blocker notes its new status inline.
-> **Still open:** #1 (kept/dismissed state), #5 (coach's own set-name language), #6/#7
-> (opponent-PPP and second-chance/end-of-period signals) are unchanged by Phase 2.
+> **Phase 2 set tagging (the coaching layer).** Blocker **#5 (the coach's own set-name
+> language)** is now **ADDRESSED for voice**: per possession the coach can speak the
+> OFFENSIVE set and the DEFENSIVE set ("man to man, we ran Horns"; "they're in a 2-3").
+> Defensive sets write the existing **`defensive_set`** the loop already reads, so a
+> stretch with sets called is no longer forced into **results-based** labelling (the
+> `< 50%` guard in `build_buckets`). Offensive sets come from a small **coach-editable,
+> per-team set list** (seed: motion, Horns, flex, shuffle, 4-out, 5-out; the team's own
+> added names join the grammar and persist per session) and land in `set_play_name`. A
+> set tag attaches to the current possession, is **sticky** until the next call, and never
+> blocks entry.
+> **Still open:** #1 (kept/dismissed state), #6/#7 (opponent-PPP and second-chance/
+> end-of-period signals) are unchanged by Phase 2.
 
 ## What the first-half Live Tracker actually captures (and the loop uses)
 All in `events.extra_data` (JSONB), `event_type='play'`, first half via `half == 1`:
@@ -79,6 +89,12 @@ All in `events.extra_data` (JSONB), `event_type='play'`, first half via `half ==
    report). There is no team-playbook/terminology store for basketball.
    *Decision:* the loop does not claim to speak the coach's set names; it uses the
    opponent plan's own language and the logged action vocabulary.
+   **Phase 2 — ADDRESSED for voice.** Per-possession voice set tagging now captures the
+   coach's own set-name language: offensive sets from a coach-editable per-team list
+   (seed + the team's added names, persisted) → `set_play_name`; defensive sets from the
+   constrained label list → `defensive_set`. When sets are called, the defensive read is
+   a real read, not results-based (covered by a test). The loop still does not *invent*
+   set names; it only stores and reads back what the coach actually spoke.
 
 6. **Opponent PPP depends on the defensive-result column.** If no defensive result
    carried a made value, opponent points are reported **unavailable** (`ppp_theirs = null`,
@@ -95,6 +111,14 @@ All in `events.extra_data` (JSONB), `event_type='play'`, first half via `half ==
   `POST /live/session/{id}/voice-parse` (`backend/services/voice_parse.py`), one metered
   call, only when the grammar is below its confidence bar AND the device is online; it
   never logs and never blocks a tap.
+- **Set tagging:** `off_set` (coach-editable per-team list, seeds + added names) and
+  `def_set` (constrained labels) ride on the utterance and attach to the possession
+  (sticky until re-called), writing `set_play_name` / `defensive_set`. A set-only
+  utterance ("ran Horns", "they're in a 2-3") logs no play — it just tags. The pregame
+  screen recommends an **earbud / noise-canceling headset** for voice tracking (gyms are
+  loud); voice is never gated on a headset.
+- **Turnover by type** now includes a distinct **5-second** violation (inbound / closely
+  guarded), separate from 3-in-the-key.
 - **Cost guardrail (advisory, never a gate):** each voice play carries `voice_logged`,
   `voice_stt_seconds`, `voice_parse_tokens`, `voice_parse_usd`. `GET /live/{id}/voice-cost`
   sums them per game and flags a game over **$1** of voice cost, sitting next to the

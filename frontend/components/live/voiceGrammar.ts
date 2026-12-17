@@ -25,7 +25,7 @@ export type ShotSpot =
 
 export type TurnoverType =
   | 'bad_pass' | 'travel' | 'double_dribble' | 'out_of_bounds'
-  | 'shot_clock' | 'three_seconds' | 'offensive_foul' | 'lost_ball' | 'steal' | 'other'
+  | 'shot_clock' | 'five_second' | 'three_seconds' | 'offensive_foul' | 'lost_ball' | 'steal' | 'other'
 
 // Additive metadata captured by voice that rides on the logged play row — it never
 // changes possession or points (that is the Action's job). Closes the sheet data gaps
@@ -40,7 +40,17 @@ export type VoiceExtra = {
   steal_jersey?: string      // defender who stole (credit on a forced turnover)
   block_jersey?: string      // defender who blocked (credit on a blocked miss)
   turnover_type?: TurnoverType
+  // Set tagging (the core of Phase 2's coaching layer). off_set is the coach's offensive
+  // set call (from the team's editable set list), def_set is the opponent's defensive set
+  // the coach reads out. Both attach to the current possession; neither changes possession
+  // or points. def_set lands in the existing defensive_set field the halftime loop reads.
+  off_set?: string
+  def_set?: string
 }
+
+// Options the caller passes so the local grammar knows the team's own offensive set names
+// (the coach-editable list), which join the seed vocabulary below.
+export type ParseOpts = { offSets?: string[] }
 
 export type VoiceParse = {
   action: Action | null
@@ -181,11 +191,56 @@ function turnoverType(t: string): TurnoverType {
   if (/\bdouble dribble\b/.test(t)) return 'double_dribble'
   if (/\bout of bounds|stepped out|off the leg|off his foot\b/.test(t)) return 'out_of_bounds'
   if (/\bshot clock\b/.test(t)) return 'shot_clock'
-  if (/\b(three seconds|3 seconds|five seconds|backcourt|ten seconds)\b/.test(t)) return 'three_seconds'
+  // 5-second (inbound / closely guarded) is its own violation, distinct from 3-in-the-key.
+  if (/\b(five second|5 second|five seconds|5 seconds)\b/.test(t)) return 'five_second'
+  if (/\b(three seconds|3 seconds|backcourt|ten seconds|10 seconds)\b/.test(t)) return 'three_seconds'
   if (/\b(offensive foul|charge|charging|player control|team control|push off)\b/.test(t)) return 'offensive_foul'
   if (/\b(lost ball|lost it|fumbled|dribbled off)\b/.test(t)) return 'lost_ball'
   if (/\b(steal|stolen|stole it|picked off|took it)\b/.test(t)) return 'steal'
   return 'other'
+}
+
+// ── set tagging ────────────────────────────────────────────────────────────────
+// Defensive set the coach reads out -> the existing defensive_set field (so the halftime
+// loop stops forcing results-based labeling). norm() has already turned "2-3" into "2 3".
+const DEF_SETS: Array<[RegExp, string]> = [
+  [/\b(man to man|man d|m2m|playing man|in man|went man)\b/, 'Man'],
+  [/\b(2 3|two three)( zone)?\b/, '2-3 Zone'],
+  [/\b(3 2|three two)( zone)?\b/, '3-2 Zone'],
+  [/\b(1 3 1|one three one)\b/, '1-3-1'],
+  [/\b(2 1 2|two one two)\b/, '2-1-2'],
+  [/\b(1 2 2|one two two)\b/, '1-2-2'],
+  [/\b(box and one|box and 1|box one)\b/, 'Box-and-One'],
+  [/\b(triangle and two|triangle and 2|tri two)\b/, 'Triangle-and-Two'],
+  [/\b(full court press|full court|diamond press|1 2 1 1 press|run and jump)\b/, 'Full-Court Press'],
+  [/\b(half court press|half court trap|2 2 1 press)\b/, 'Half-Court Press'],
+  [/\b(press)\b/, 'Full-Court Press'],
+  [/\b(zone)\b/, 'Zone'],
+]
+function defSet(t: string): string | undefined {
+  for (const [re, label] of DEF_SETS) if (re.test(t)) return label
+  return undefined
+}
+
+// Offensive set the coach calls. Seed list + the team's own added names (ParseOpts.offSets)
+// join the grammar. Returns the matched set's display label (the coach's spelling for a
+// custom name, Title Case for a seed).
+const SEED_OFF_SETS: Array<{ re: RegExp; label: string }> = [
+  { re: /\b(motion)\b/, label: 'Motion' },
+  { re: /\b(horns)\b/, label: 'Horns' },
+  { re: /\b(flex)\b/, label: 'Flex' },
+  { re: /\b(shuffle)\b/, label: 'Shuffle' },
+  { re: /\b(4 out|four out|4 out 1 in|four out one in)\b/, label: '4-Out' },
+  { re: /\b(5 out|five out)\b/, label: '5-Out' },
+]
+function offSet(t: string, custom?: string[]): string | undefined {
+  // Custom team names win (longer, more specific), matched as whole words on normed text.
+  for (const name of custom || []) {
+    const n = ` ${name.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()} `
+    if (n.trim() && t.includes(n)) return name
+  }
+  for (const s of SEED_OFF_SETS) if (s.re.test(t)) return s.label
+  return undefined
 }
 
 /**
@@ -193,7 +248,7 @@ function turnoverType(t: string): TurnoverType {
  * Returns action:null, confidence:0 when nothing matches. Rules are ordered most-
  * specific first so "shooting foul" beats "foul" and "made three" beats a bare "three".
  */
-export function parseVoice(transcript: string): VoiceParse {
+export function parseVoice(transcript: string, opts?: ParseOpts): VoiceParse {
   const t = norm(transcript)
   if (!t.trim()) return ({ action: null, confidence: 0, transcript: transcript.trim() })
 
@@ -206,12 +261,17 @@ export function parseVoice(transcript: string): VoiceParse {
   const assist = jerseyAfter(t, 'assist|assisted by|dime from|feed from') || (/\bassist|assisted|dime\b/.test(t) ? '' : undefined)
   const steal = jerseyAfter(t, 'steal by|stolen by|stole by|steal')
   const block = jerseyAfter(t, 'block by|blocked by|block')
+  // Set calls ride on the possession regardless of what (if any) play is in the utterance.
+  const offSetVal = offSet(t, opts?.offSets)
+  const defSetVal = defSet(t)
 
   const baseExtra: VoiceExtra = {}
   if (contested) baseExtra.shot_contested = contested
   if (spotVal) baseExtra.spot = spotVal
   if (inbound) baseExtra.inbound_side = inbound
   if (fast) baseExtra.fast_break = true
+  if (offSetVal) baseExtra.off_set = offSetVal
+  if (defSetVal) baseExtra.def_set = defSetVal
 
   const out = (action: Action | null, confidence: number, extra: VoiceExtra = {}, note?: string): VoiceParse => {
     const merged: VoiceExtra = { ...baseExtra, ...extra }
@@ -279,7 +339,7 @@ export function parseVoice(transcript: string): VoiceParse {
   if (/\brebound\b/.test(t)) return out({ kind: 'reb', off: false }, 0.6, jersey ? { jersey } : {}, 'Rebound: offensive or defensive?')
 
   // Turnovers (by type).
-  if (/\b(turnover|turn over|travel|traveling|bad pass|double dribble|lost ball|lost it|out of bounds|three seconds|shot clock|offensive foul|threw it away|backcourt)\b/.test(t)) {
+  if (/\b(turnover|turn over|travel|traveling|bad pass|double dribble|lost ball|lost it|out of bounds|five second|5 second|three seconds|shot clock|offensive foul|threw it away|backcourt)\b/.test(t)) {
     return out({ kind: 'turnover' }, 0.8, { turnover_type: turnoverType(t), ...(jersey ? { jersey } : {}) })
   }
 
@@ -306,6 +366,13 @@ export function parseVoice(transcript: string): VoiceParse {
   // A bare roster number alone ("thirteen", "23") — we don't know the play yet.
   if (/^\d{1,2}$/.test(bare) || spelledNumber(bare.split(' ')) !== null) {
     return out(null, 0, {}, 'Heard a number only — say the play (e.g. "13 made two")')
+  }
+
+  // Set-only call ("ran Horns", "they're in a 2-3", "man to man"): no play to log, but the
+  // set tag attaches to the current possession. action stays null; the caller recognizes a
+  // set-only parse by action === null with off_set/def_set in extra and tags the possession.
+  if (offSetVal || defSetVal) {
+    return out(null, 0.85, {}, 'Set tagged — attached to this possession')
   }
 
   return out(null, 0, {}, 'Not understood — tap the play or try again')

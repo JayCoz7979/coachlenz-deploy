@@ -743,9 +743,10 @@ async def test_abandon_drops_a_live_game_from_the_list_and_is_org_scoped(pg):
 
 
 # ── (g) Phase 2 voice capture: play persistence + per-game cost over real HTTP/PG ──
-async def _fake_parse(transcript, roster, meter):
+async def _fake_parse(transcript, roster, meter, off_sets=None):
     """Stub the Tier-3 LLM so the endpoint test never hits the network but still meters
-    a call (so the cost envelope is exercised)."""
+    a call (so the cost envelope is exercised). Accepts off_sets to match the real
+    parse_voice_llm signature (the endpoint passes the team's offensive set list)."""
     class _U:
         input_tokens = 100
         output_tokens = 20

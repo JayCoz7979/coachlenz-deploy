@@ -315,3 +315,71 @@ test('acceptance #1: 20 plays, >= 19 parse correctly with no typing', () => {
   assert.ok(correct >= 19, `only ${correct}/20 parsed correctly; misses: ${wrong.join(' | ')}`)
   assert.ok(autoConfirm >= 19, `only ${autoConfirm}/20 reached auto-confirm confidence`)
 })
+
+// ── Phase 2 set tagging + 5-second turnover (the coaching layer) ─────────────────
+
+test('5-second is its own turnover type, distinct from 3-in-the-key', () => {
+  const r = parseVoice('turnover five second violation')
+  assert.deepEqual(r.action, { kind: 'turnover' })
+  assert.equal(r.extra?.turnover_type, 'five_second')
+  const r2 = parseVoice('5 second call')
+  assert.equal(r2.extra?.turnover_type, 'five_second')
+  // three-seconds stays three_seconds (not swallowed by the 5-second branch)
+  assert.equal(parseVoice('three seconds in the lane').extra?.turnover_type, 'three_seconds')
+})
+
+test('defensive sets the coach reads out map to the constrained labels', () => {
+  const DEFS: Array<[string, string]> = [
+    ['they are in a two three zone', '2-3 Zone'],
+    ['they went three two', '3-2 Zone'],
+    ['one three one trap', '1-3-1'],
+    ['they are playing man to man', 'Man'],
+    ['box and one on our shooter', 'Box-and-One'],
+    ['triangle and two', 'Triangle-and-Two'],
+    ['full court press', 'Full-Court Press'],
+    ['half court trap', 'Half-Court Press'],
+    ['two one two', '2-1-2'],
+  ]
+  for (const [say, label] of DEFS) {
+    assert.equal(parseVoice(say).extra?.def_set, label, `"${say}" should tag def_set=${label}`)
+  }
+})
+
+test('offensive sets: seeds resolve, and a team\'s own added name joins the grammar', () => {
+  assert.equal(parseVoice('we ran horns').extra?.off_set, 'Horns')
+  assert.equal(parseVoice('motion offense').extra?.off_set, 'Motion')
+  assert.equal(parseVoice('four out one in').extra?.off_set, '4-Out')
+  // a custom team set ("Chin") only resolves when passed in opts
+  assert.equal(parseVoice('we ran chin').extra?.off_set, undefined)
+  assert.equal(parseVoice('we ran chin', { offSets: ['Chin'] }).extra?.off_set, 'Chin')
+})
+
+test('a set-only utterance logs no play but tags the possession (action null + set in extra)', () => {
+  const r = parseVoice('they are in a two three zone')
+  assert.equal(r.action, null)         // no play to log — the caller tags the possession
+  assert.equal(r.extra?.def_set, '2-3 Zone')
+  // A clean set call carries real confidence; the chip auto-tags it (it logs no play, so
+  // there is nothing to review) rather than forcing a tap.
+  assert.ok(r.confidence >= 0.8, `set-only confidence ${r.confidence} should read confidently`)
+})
+
+test('a play AND a set in one breath: both the action and the set tag come through', () => {
+  const r = parseVoice('man to man, we ran horns, 13 made two')
+  assert.deepEqual(r.action, { kind: 'made', pts: 2 })
+  assert.equal(r.extra?.def_set, 'Man')
+  assert.equal(r.extra?.off_set, 'Horns')
+  assert.equal(r.extra?.jersey, '13')
+})
+
+test('acceptance #5: sets named on 10 possessions -> def_set populated on >= 9', () => {
+  // The 10 defensive calls a coach would speak across a half. The grammar must resolve
+  // defensive_set on at least 9 so the halftime sheet is not forced into results-based
+  // labeling (the <50% guard in halftime_loop). Sticky-carry in the logger only widens this.
+  const POSSESSIONS = [
+    'man to man', 'they switched to a two three', 'back in man',
+    'they are pressing full court', 'one three one zone', 'box and one on 23',
+    'three two zone', 'half court trap', 'man to man denial', 'triangle and two',
+  ]
+  const populated = POSSESSIONS.filter(s => !!parseVoice(s).extra?.def_set).length
+  assert.ok(populated >= 9, `only ${populated}/10 possessions tagged a defensive_set`)
+})

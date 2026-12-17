@@ -62,12 +62,14 @@ extra (all optional, include ONLY what was clearly spoken):
   "jersey": "<roster number of the shooter / ball handler / rebounder>"
   "assist_jersey","steal_jersey","block_jersey": "<defender/passer number>"
   "shot_contested": "open"|"contested"|"heavily_contested"
-  "shot_spot": "left_wing"|"right_wing"|"top"|"left_corner"|"right_corner"|"left_elbow"|"right_elbow"|"nail"|"paint"|"free_throw_line"|"left_block"|"right_block"
+  "spot": "left_wing"|"right_wing"|"top"|"left_corner"|"right_corner"|"left_elbow"|"right_elbow"|"nail"|"paint"|"free_throw_line"|"left_block"|"right_block"
   "inbound_side": "left"|"right"|"baseline"    // ONLY if the utterance is about an inbound/BLOB/SLOB
   "fast_break": true
-  "turnover_type": "bad_pass"|"travel"|"double_dribble"|"out_of_bounds"|"shot_clock"|"three_seconds"|"offensive_foul"|"lost_ball"|"steal"|"other"
+  "turnover_type": "bad_pass"|"travel"|"double_dribble"|"out_of_bounds"|"shot_clock"|"five_second"|"three_seconds"|"offensive_foul"|"lost_ball"|"steal"|"other"
+  "def_set": the opponent's defensive set if the coach named it, EXACTLY one of: "Man"|"2-3 Zone"|"3-2 Zone"|"1-3-1"|"2-1-2"|"1-2-2"|"Box-and-One"|"Triangle-and-Two"|"Full-Court Press"|"Half-Court Press"|"Zone"
+  "off_set": the coach's offensive set name if called (e.g. "Motion", "Horns", "Flex", or a team's own set name), as a short string
 
-If the utterance names no basketball play at all, return action=null, confidence=0, and a short note."""
+A play can also carry a set call ("man to man, we ran Horns, made two"): include def_set/off_set in extra alongside the action. If the utterance is ONLY a set call with no play ("they're in a 2-3", "ran Horns"), return action=null with def_set/off_set in extra and confidence about 0.85. If it names no basketball play and no set, return action=null, confidence=0, and a short note."""
 
 _ACTION_KINDS = {"tip", "held", "made", "missed", "turnover", "reb", "foul", "ft", "endPeriod"}
 _SPOTS = {
@@ -76,10 +78,17 @@ _SPOTS = {
 }
 _TO_TYPES = {
     "bad_pass", "travel", "double_dribble", "out_of_bounds", "shot_clock",
-    "three_seconds", "offensive_foul", "lost_ball", "steal", "other",
+    "five_second", "three_seconds", "offensive_foul", "lost_ball", "steal", "other",
 }
 _CONTESTED = {"open", "contested", "heavily_contested"}
 _SIDES = {"left", "right", "baseline"}
+# Defensive sets land in the existing defensive_set field; constrain to known labels so the
+# model can't write free text into it. Offensive sets (off_set) are team-named, so they are
+# sanitized as a short free string rather than whitelisted.
+_DEF_SETS = {
+    "Man", "2-3 Zone", "3-2 Zone", "1-3-1", "2-1-2", "1-2-2",
+    "Box-and-One", "Triangle-and-Two", "Full-Court Press", "Half-Court Press", "Zone",
+}
 
 
 def _no_match(note: str) -> Dict[str, Any]:
@@ -148,18 +157,32 @@ def _sanitize_extra(e: Any) -> Dict[str, Any]:
             out[key] = j
     if e.get("shot_contested") in _CONTESTED:
         out["shot_contested"] = e["shot_contested"]
-    if e.get("shot_spot") in _SPOTS:
-        out["shot_spot"] = e["shot_spot"]
+    # The grammar's VoiceExtra field is `spot`; Tier-3 matches that shape so the client's
+    # confirmation chip and voiceRowFor read it the same way (persisted as shot_spot there).
+    if e.get("spot") in _SPOTS:
+        out["spot"] = e["spot"]
     if e.get("inbound_side") in _SIDES:
         out["inbound_side"] = e["inbound_side"]
     if e.get("fast_break") is True:
         out["fast_break"] = True
     if e.get("turnover_type") in _TO_TYPES:
         out["turnover_type"] = e["turnover_type"]
+    if e.get("def_set") in _DEF_SETS:
+        out["def_set"] = e["def_set"]
+    off = e.get("off_set")
+    if isinstance(off, str):
+        off = re.sub(r"[^A-Za-z0-9 \-]", "", off).strip()[:24]
+        if off:
+            out["off_set"] = off
     return out
 
 
-async def parse_voice_llm(transcript: str, roster: Optional[List[str]], meter) -> Dict[str, Any]:
+async def parse_voice_llm(
+    transcript: str,
+    roster: Optional[List[str]],
+    meter,
+    off_sets: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     """Interpret one utterance with a single metered LLM call. Never raises; returns a
     VoiceParse-shaped dict ({action, confidence, extra, note}). On no key / any error /
     unusable response, returns a clean no-match so the UI falls back to a manual tap."""
@@ -179,6 +202,16 @@ async def parse_voice_llm(transcript: str, roster: Optional[List[str]], meter) -
             nums = [n for n in (_clean_jersey(r) for r in roster) if n is not None]
             if nums:
                 user["our_roster_numbers"] = nums[:30]
+        if off_sets:
+            # The team's own offensive set names, so off_set can resolve to one the coach added.
+            names = []
+            for s in off_sets:
+                if isinstance(s, str):
+                    s = re.sub(r"[^A-Za-z0-9 \-]", "", s).strip()[:24]
+                    if s:
+                        names.append(s)
+            if names:
+                user["team_offensive_sets"] = names[:20]
         msg = await client.messages.create(
             model=MODEL,
             max_tokens=400,

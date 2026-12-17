@@ -44,6 +44,7 @@ VOICE_FLAG_USD = 1.0
 class VoiceParseBody(BaseModel):
     transcript: str
     roster: Optional[List[str]] = None       # our roster numbers, to steer jersey reads
+    off_sets: Optional[List[str]] = None      # this team's coach-named offensive sets, for the grammar
     stt_seconds: Optional[float] = None       # client STT duration, echoed back for metering
 
 
@@ -69,7 +70,7 @@ async def voice_parse(
     await _assert_basketball(game)
 
     meter = UsageMeter()
-    result = await parse_voice_llm(body.transcript, body.roster, meter)
+    result = await parse_voice_llm(body.transcript, body.roster, meter, off_sets=body.off_sets)
     summary = meter.summary()
     return {
         **result,

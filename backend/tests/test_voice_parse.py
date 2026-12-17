@@ -39,13 +39,25 @@ def test_sanitize_foul_shape_and_jersey_cleaning():
 def test_sanitize_extra_whitelists_fields_and_jerseys():
     e = vp._sanitize_extra({
         "jersey": "00", "assist_jersey": "5", "steal_jersey": "7x", "block_jersey": "6",
-        "shot_contested": "open", "shot_spot": "nail", "inbound_side": "left",
+        "shot_contested": "open", "spot": "nail", "inbound_side": "left",
         "fast_break": True, "turnover_type": "steal", "evil": "DROP ME", "pts": 999,
     })
     assert e == {"jersey": "0", "assist_jersey": "5", "steal_jersey": "7", "block_jersey": "6",
-                 "shot_contested": "open", "shot_spot": "nail", "inbound_side": "left",
+                 "shot_contested": "open", "spot": "nail", "inbound_side": "left",
                  "fast_break": True, "turnover_type": "steal"}
-    assert vp._sanitize_extra({"shot_spot": "midfield", "shot_contested": "nope"}) == {}
+    assert vp._sanitize_extra({"spot": "midfield", "shot_contested": "nope"}) == {}
+
+
+def test_sanitize_extra_handles_set_tags_and_five_second():
+    # def_set is whitelisted to the known labels; an unknown defense is dropped.
+    assert vp._sanitize_extra({"def_set": "2-3 Zone"}) == {"def_set": "2-3 Zone"}
+    assert vp._sanitize_extra({"def_set": "amoeba"}) == {}
+    # off_set is a team-named free string: cleaned and length-capped, never whitelisted.
+    assert vp._sanitize_extra({"off_set": "Horns"}) == {"off_set": "Horns"}
+    assert vp._sanitize_extra({"off_set": "Chin; DROP TABLE"}) == {"off_set": "Chin DROP TABLE"}
+    assert vp._sanitize_extra({"off_set": "x" * 40})["off_set"] == "x" * 24
+    # five-second is its own turnover type.
+    assert vp._sanitize_extra({"turnover_type": "five_second"}) == {"turnover_type": "five_second"}
 
 
 # ── no API key: clean no-match, never raises, never meters ──────────────────────
@@ -130,6 +142,40 @@ async def test_llm_garbage_response_degrades_to_manual_tap(monkeypatch):
     _stub_client(monkeypatch, {})  # no action key
     r = await vp.parse_voice_llm("mumble mumble", None, UsageMeter())
     assert r["action"] is None and r["note"]
+
+
+@pytest.mark.asyncio
+async def test_llm_set_only_parse_tags_possession_without_an_action(monkeypatch):
+    # A set-only utterance ("they're in a 2-3, we ran Horns") logs no play but carries the
+    # set tags in extra so the client can attach them to the current possession.
+    _stub_client(monkeypatch, {
+        "action": None, "confidence": 0.85,
+        "extra": {"def_set": "2-3 Zone", "off_set": "Horns"}, "note": "set call",
+    })
+    r = await vp.parse_voice_llm("they're in a two three, we ran horns", None, UsageMeter())
+    assert r["action"] is None
+    assert r["extra"] == {"def_set": "2-3 Zone", "off_set": "Horns"}
+
+
+@pytest.mark.asyncio
+async def test_llm_parse_passes_team_offensive_sets_into_the_prompt(monkeypatch):
+    # The team's coach-added set names must reach the model so off_set can resolve to one.
+    from backend.services import report_writer
+    seen = {}
+
+    class _Messages:
+        async def create(self, **kw):
+            seen.update(kw)
+            return types.SimpleNamespace(usage=_Usage(), _text=json.dumps(
+                {"action": None, "confidence": 0.85, "extra": {"off_set": "Chin"}}))
+
+    monkeypatch.setattr(report_writer, "client", types.SimpleNamespace(messages=_Messages()))
+    monkeypatch.setattr(report_writer, "_first_text", lambda m: m._text)
+    from backend.config import settings
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "test-key")
+    await vp.parse_voice_llm("we ran chin", ["13"], UsageMeter(), off_sets=["Chin", "bad;name"])
+    body = json.loads(seen["messages"][0]["content"])
+    assert body["team_offensive_sets"] == ["Chin", "badname"]  # sanitized, passed through
 
 
 # ── per-game voice cost summation ───────────────────────────────────────────────

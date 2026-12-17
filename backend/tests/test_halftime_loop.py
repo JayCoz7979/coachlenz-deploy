@@ -200,6 +200,20 @@ def test_defensive_read_without_set_is_results_based():
     print("  results-based: no logged set -> read labelled results-based ✓")
 
 
+def test_voice_set_tags_lift_defense_out_of_results_based_labelling():
+    """Acceptance #5 (sheet side): when the coach called defensive sets on the possessions
+    (voice writes defensive_set), the >=50% guard flips results_based_defense OFF and the
+    defensive reads are NOT forced into results-based labelling. 9 of 10 defensive
+    possessions carry a set here (the acceptance bar), mirroring the sticky-set logger."""
+    plan = _plan("ICE their pick and roll")
+    plays = [P(side="defense", defensive_set="Man", opp_primary_action="Pick and Roll") for _ in range(9)]
+    plays.append(P(side="defense", opp_primary_action="Pick and Roll"))  # 1 possession with no set
+    b = hl.build_buckets(hl.normalize_plan_items(plan), plays)
+    assert b["results_based_defense"] is False, "9/10 sets logged must clear the <50% guard"
+    assert not any(i["results_based"] for i in b["holding_true"]), b
+    print("  results-based: sets called on 9/10 -> real defensive read, not results-based ✓")
+
+
 # ── metering ─────────────────────────────────────────────────────────────────
 def test_usage_meter_cost_math():
     m = UsageMeter()

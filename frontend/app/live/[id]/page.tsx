@@ -165,6 +165,13 @@ export default function LoggerPage() {
   // and the last server snapshot (a fallback for legacy games whose plays predate the reducer).
   const [fmt, setFmt] = useState<GameFormat>('quarters_4')
   const [snapshotState, setSnapshotState] = useState<PossessionState | null>(null)
+  // Phase 2 set tagging: the current offensive + defensive set, sticky across possessions
+  // until the coach calls a new one. Every basketball play (tap or voice) carries them, so
+  // defensive reads stop falling into results-based labeling once a set has been called.
+  const [curOffSet, setCurOffSet] = useState('')
+  const [curDefSet, setCurDefSet] = useState('')
+  // The team's own offensive set names, added by the coach; they join the voice grammar.
+  const [customOffSets, setCustomOffSets] = useState<string[]>([])
 
   const playsRef = useRef<Play[]>([])
   const syncing = useRef(false)
@@ -406,9 +413,20 @@ export default function LoggerPage() {
     if (next === state) return            // not allowed right now: log nothing (never desyncs)
     const [nextUs, nextThem] = applyScore(scoreUs, scoreThem, p.points)
     if (p.points.us || p.points.them) { setScoreUs(nextUs); setScoreThem(nextThem) }
+    // Sets: a spoken set on this utterance wins and becomes sticky; otherwise the sticky
+    // set carries. set_play_name = our offensive set, defensive_set = the called defense
+    // (what the halftime loop reads to leave results-based labeling behind).
+    const spokenOff = voice?.extra?.off_set
+    const spokenDef = voice?.extra?.def_set
+    if (spokenOff && spokenOff !== curOffSet) setCurOffSet(spokenOff)
+    if (spokenDef && spokenDef !== curDefSet) setCurDefSet(spokenDef)
+    const offS = spokenOff || curOffSet
+    const defS = spokenDef || curDefSet
     const play: Play = {
       ...p.row,
       ...(voice ? voiceRowFor(action, p, state, voice) : {}),
+      ...(offS ? { set_play_name: offS } : {}),
+      ...(defS ? { defensive_set: defS } : {}),
       play_number: plays.length + 1,
       time_clock: clock || undefined,
       time_seconds: mmssToSec(clock) ?? undefined,
@@ -425,7 +443,37 @@ export default function LoggerPage() {
     setTimeout(() => setOk(''), 1200)
     setTimeout(() => sync(), 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, locked, possState, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot])
+  }, [config, locked, possState, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot, curOffSet, curDefSet])
+
+  // A set-only voice utterance ("ran Horns", "they're in a 2-3") logs no play; it just
+  // updates the sticky set that every following play carries. Never blocks entry.
+  const applySetTag = useCallback((off?: string, def?: string) => {
+    if (off) setCurOffSet(off)
+    if (def) setCurDefSet(def)
+    const parts = [off ? `set ${off}` : '', def ? `def ${def}` : ''].filter(Boolean)
+    setOk(parts.length ? `tagged · ${parts.join(' · ')}` : 'set tagged')
+    setTimeout(() => setOk(''), 1600)
+  }, [])
+
+  // The team's offensive set names persist per session so the voice grammar keeps knowing
+  // them across reloads. Seeds (motion/Horns/flex/...) live in the grammar; this is extras.
+  const setsKey = `coachlenz_off_sets_${sessionId}`
+  useEffect(() => {
+    try { const raw = localStorage.getItem(setsKey); if (raw) setCustomOffSets(JSON.parse(raw)) } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId])
+  const addCustomSet = useCallback((name: string) => {
+    const n = name.trim().slice(0, 24)
+    if (!n) return
+    setCustomOffSets(prev => {
+      if (prev.some(x => x.toLowerCase() === n.toLowerCase())) return prev
+      const next = [...prev, n]
+      try { localStorage.setItem(setsKey, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+    setCurOffSet(n)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setsKey])
 
   // Undo reverses the last tap: pop the play (rolling the score back unless hand-edited),
   // step the timeline back to the EXACT prior state, and persist it.
@@ -574,7 +622,12 @@ export default function LoggerPage() {
               sessionId={sessionId}
               online={online}
               disabled={locked !== null}
+              offSets={customOffSets}
+              curOffSet={curOffSet}
+              curDefSet={curDefSet}
               onConfirm={(action, voice) => logEvent(action, voice)}
+              onSetTag={applySetTag}
+              onAddSet={addCustomSet}
             />
           </>
         ) : (<>
