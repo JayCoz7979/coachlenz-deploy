@@ -32,7 +32,7 @@ import { plan, type Action, type Plan } from '@/components/live/possessionRows'
 import PossessionScreen from '@/components/live/PossessionScreen'
 import VoiceCapture, { type VoiceLog } from '@/components/live/VoiceCapture'
 import type { VoiceExtra } from '@/components/live/voiceGrammar'
-import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown } from 'lucide-react'
+import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown, Users, Check } from 'lucide-react'
 
 type Cur = Record<string, any>
 type Play = { event_id?: string; client_uid?: string; synced?: boolean; _pending?: boolean; poss_event?: LoggerEvent | null; [k: string]: any }
@@ -174,6 +174,13 @@ export default function LoggerPage() {
   const [curDefSet, setCurDefSet] = useState('')
   // The team's own offensive set names, added by the coach; they join the voice grammar.
   const [customOffSets, setCustomOffSets] = useState<string[]>([])
+  // Two-person confirmation mode (Phase 2, PR B). `role` comes from ?role= on the joiner's
+  // URL (read from window, so no Suspense boundary is required); the primary turns the mode on
+  // by tapping "Invite second device", which mints the join code. `twoPerson` gates ALL new
+  // behavior (server polling + split/confirm UI) — with no role and no code this stays inert,
+  // so the verified single-device logger is byte-for-byte unchanged.
+  const [role, setRole] = useState<string | null>(null)
+  const [joinCode, setJoinCode] = useState<string | null>(null)
 
   const playsRef = useRef<Play[]>([])
   const syncing = useRef(false)
@@ -204,6 +211,51 @@ export default function LoggerPage() {
       if (pw) { setLocked(pw.message); return }   // not offline: the account is locked
       setOnline(false)   // stays queued + persisted; retried on reconnect / interval
     } finally { syncing.current = false }
+  }, [sessionId])
+
+  // Two-person: the joiner arrives with ?role=. Read it once from the URL (window, not
+  // useSearchParams, so the build needs no Suspense boundary). An unknown value is ignored.
+  useEffect(() => {
+    try {
+      const r = new URLSearchParams(window.location.search).get('role')
+      if (r === 'confirm' || r === 'split_offense' || r === 'split_defense') setRole(r)
+    } catch { /* ignore */ }
+  }, [])
+
+  // Primary device: mint (or re-read) the short join code and turn two-person mode on.
+  const startTwoPerson = useCallback(async () => {
+    try {
+      const r = await api.post(`/live/${sessionId}/join-code`)
+      setJoinCode(r.data.join_code)
+    } catch (e) {
+      const pw = paywallFromError(e)
+      if (pw) setLocked(pw.message)
+    }
+  }, [sessionId])
+
+  // Two-person pull: merge the server's authoritative play log (the other device's plays +
+  // any confirm/flag annotations) with this device's own unsynced plays, exactly like the load
+  // effect. The merged log is server-ordered, so SPLIT plays interleave in timestamp order and
+  // possession (derived from the log) stays identical to a single device. Local unsynced plays
+  // are preserved so a device that is briefly offline never loses what it logged.
+  const refreshFromServer = useCallback(async () => {
+    try {
+      const r = await api.get(`/live/session/${sessionId}`)
+      const server: Play[] = (r.data.plays || []).map((p: any) => ({ ...p, synced: true, client_uid: p.client_uid || p.event_id }))
+      const serverUids = new Set(server.map(s => s.client_uid))
+      const unsynced = playsRef.current.filter(p => !p.synced && p.client_uid && !serverUids.has(p.client_uid))
+      const all = [...server, ...unsynced]
+      setPlays(all)
+      // Basketball is fully log-authoritative in two-person mode: follow the merged log's score
+      // + period so every device shows the same board. (Left to the manual selectors otherwise.)
+      if (r.data.config?.sport === 'basketball') {
+        const restored = restoreFromPlays(all, true)
+        setScoreUs(restored.scoreUs); setScoreThem(restored.scoreThem)
+        const snap = r.data.possession_state?.state
+        setSnapshotState(snap && typeof snap === 'object' && Object.keys(snap).length ? (snap as PossessionState) : null)
+      }
+      setOnline(true)
+    } catch { setOnline(false) }
   }, [sessionId])
 
   useEffect(() => { fetchMe() }, [])
@@ -272,6 +324,18 @@ export default function LoggerPage() {
     return () => { window.removeEventListener('online', goOnline); window.removeEventListener('offline', goOffline); clearInterval(id) }
   }, [sync])
 
+  // Two-person mode is on once this device has a role (joiner) or a join code (primary).
+  const twoPerson = !!role || !!joinCode
+
+  // Two-person poll: pull the merged log every ~2.5s so each device sees the other's plays
+  // (and the confirmer's flags) within a couple of seconds. Inert for a single device.
+  useEffect(() => {
+    if (!twoPerson || !config) return
+    refreshFromServer()
+    const id = setInterval(() => { if (typeof navigator === 'undefined' || navigator.onLine) refreshFromServer() }, 2500)
+    return () => clearInterval(id)
+  }, [twoPerson, config, refreshFromServer])
+
   const unsynced = plays.filter(p => !p.synced).length
 
   const sport = config?.sport || 'football'
@@ -294,6 +358,19 @@ export default function LoggerPage() {
   // Numeric current period for logging + report scope. Basketball reads it from the derived
   // possession state (the state machine owns the period); football/manual uses the selector.
   const periodNum = isBB ? possState.period : (period === 'OT' ? 5 : (Number(period) || 1))
+
+  // Two-person SPLIT gating + CONFIRM read-only (basketball). The split side owns live
+  // possessions; the opening tip, a pending rebound and a free-throw trip are SHARED — either
+  // device resolves them, exactly as on one phone (brief item 3). CONFIRM is always read-only:
+  // the first phone logs, this phone confirms/flags. screenLock, when set, makes the possession
+  // screen read-only. For a single device (no role) both are null and the screen is unchanged.
+  const splitSide = role === 'split_offense' ? 'us' : role === 'split_defense' ? 'them' : null
+  const confirmMode = role === 'confirm'
+  const splitShared = isBB && (possState.reboundPending || !!possState.ftTrip || possState.possession == null)
+  const splitLock = (isBB && splitSide && !splitShared && possState.possession && possState.possession !== splitSide)
+    ? `${possState.possession === 'us' ? 'Our' : 'Their'} ball — the other phone is logging this possession`
+    : null
+  const screenLock = confirmMode ? "You're confirming — the first phone logs the plays" : splitLock
 
   // Switching play type clears the other type's detail (no run gap on a pass, etc.).
   const set = (k: string, v: any) => setCur(c => (
@@ -508,6 +585,17 @@ export default function LoggerPage() {
     setEditing(null)
     if (p.event_id) { try { await api.delete(`/live/play/${p.event_id}`) } catch {} }
   }
+  // Two-person confirm/flag. Confirmation only annotates the play (never points/possession),
+  // so it never desyncs the log. Optimistic locally, then to the server; the next poll on the
+  // primary's phone surfaces the flag. 'unconfirmed' clears it.
+  async function confirmPlay(p: Play, status: 'confirmed' | 'flagged' | 'unconfirmed', note?: string) {
+    setPlays(ps => ps.map(x => (x.client_uid === p.client_uid ? {
+      ...x,
+      confirm_status: status === 'unconfirmed' ? undefined : status,
+      confirm_note: status === 'flagged' ? (note ?? x.confirm_note) : undefined,
+    } : x)))
+    if (p.event_id) { try { await api.post(`/live/play/${p.event_id}/confirm`, { status, note }) } catch {} }
+  }
   async function saveEdit(p: Play, patch: any) {
     setPlays(ps => ps.map(x => (x.client_uid === p.client_uid ? { ...x, ...patch } : x)))
     if (p.event_id) { try { await api.patch(`/live/play/${p.event_id}`, patch) } catch {} }
@@ -587,6 +675,29 @@ export default function LoggerPage() {
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '12px 14px 40px' }}>
         {error && <div style={{ background: 'var(--redl)', color: 'var(--red)', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 13 }}>{error}</div>}
 
+        {/* ── two-person mode bar: joiner badge / primary join code / invite button ── */}
+        {role ? (
+          <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 10 }} data-testid="two-person-badge">
+            <Users size={16} style={{ color: 'var(--gold)' }} />
+            <b style={{ fontSize: 13 }}>Two-person · {role === 'confirm' ? 'Confirming' : role === 'split_offense' ? 'Split — our offense' : 'Split — our defense'}</b>
+            <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: online ? 'var(--green3)' : 'var(--red)' }}>{online ? 'live' : 'offline'}</span>
+          </div>
+        ) : joinCode ? (
+          <div style={{ ...card, textAlign: 'center' }} data-testid="join-code-display">
+            <span style={lbl}>Second device — join code</span>
+            <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: '0.22em', color: 'var(--gold)' }}>{joinCode}</div>
+            <p style={{ fontSize: 12, color: 'var(--text3)', margin: '8px 0 0' }}>
+              On the other phone, open <b>{(typeof window !== 'undefined' ? window.location.host : 'coachlenz.com')}/live/join</b> and enter this code.
+            </p>
+          </div>
+        ) : (
+          <button onClick={startTwoPerson} data-testid="invite-second-device" style={{
+            width: '100%', minHeight: 48, borderRadius: 10, marginBottom: 12, cursor: 'pointer', fontWeight: 700, fontSize: 13,
+            border: '1px solid var(--border2)', background: 'var(--bg2)', color: 'var(--text2)',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          }}><Users size={15} /> Invite second device</button>
+        )}
+
         {/* period + possession — football keeps the manual quarter/unit selectors; basketball
             drives possession automatically from the state machine (its banner shows period). */}
         {!isBB && (
@@ -615,23 +726,32 @@ export default function LoggerPage() {
               onAction={logEvent}
               onUndo={undoEvent}
               canUndo={plays.length > 0}
+              lockReason={screenLock}
             />
             {/* Voice capture rides alongside the taps: a voice play goes through the SAME
-                logEvent path, so possession, points and reload-proof undo are identical. */}
-            <VoiceCapture
-              possession={possState.possession ?? 'us'}
-              roster={(config.our_roster || []).map(r => r.jersey)}
-              sessionId={sessionId}
-              online={online}
-              disabled={locked !== null}
-              offSets={customOffSets}
-              curOffSet={curOffSet}
-              curDefSet={curDefSet}
-              onConfirm={(action, voice) => logEvent(action, voice)}
-              onSetTag={applySetTag}
-              onAddSet={addCustomSet}
-            />
+                logEvent path, so possession, points and reload-proof undo are identical. Only
+                the primary logs by voice; a two-person voice play reaches the confirmer like any
+                tapped play (same POST /plays + poll), so no separate voice path is built here. */}
+            {!role && (
+              <VoiceCapture
+                possession={possState.possession ?? 'us'}
+                roster={(config.our_roster || []).map(r => r.jersey)}
+                sessionId={sessionId}
+                online={online}
+                disabled={locked !== null}
+                offSets={customOffSets}
+                curOffSet={curOffSet}
+                curDefSet={curDefSet}
+                onConfirm={(action, voice) => logEvent(action, voice)}
+                onSetTag={applySetTag}
+                onAddSet={addCustomSet}
+              />
+            )}
           </>
+        ) : confirmMode ? (
+          <div style={{ ...card, textAlign: 'center', color: 'var(--text3)', fontSize: 13 }} data-testid="confirm-note">
+            You're confirming the first phone's plays. Each play appears in the log below — tap Confirm or Flag.
+          </div>
         ) : (<>
         {/* quick log toggle (football/flag) */}
         <button onClick={toggleQuick} style={{
@@ -745,11 +865,37 @@ export default function LoggerPage() {
                       <span style={{ color: 'var(--text3)', fontSize: 12, width: 22 }}>{num}</span>
                       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text3)', width: 30 }}>{side === 'special_teams' ? 'ST' : side === 'defense' ? 'DEF' : 'OFF'}</span>
                       <span style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{playSummary(p, isBB)}</span>
+                      {/* two-person confirm status (distinct from the gold coaching-point flag) */}
+                      {p.confirm_status === 'confirmed' && <Check size={13} style={{ color: 'var(--green3)' }} aria-label="confirmed" />}
+                      {p.confirm_status === 'flagged' && <Flag size={13} style={{ color: 'var(--red)' }} aria-label="flagged by confirmer" />}
                       {p.is_coaching_point && <Flag size={13} style={{ color: 'var(--gold)' }} />}
                       {/* sync dot: gold = queued (not yet on server), else saved */}
                       {p.synced === false && <span title="queued" style={{ fontSize: 13, color: 'var(--gold)' }}>•</span>}
                       <ChevronDown size={14} style={{ color: 'var(--text3)' }} />
                     </div>
+                    {/* the confirmer's flag reason, visible to both devices */}
+                    {twoPerson && p.confirm_status === 'flagged' && p.confirm_note && (
+                      <div style={{ fontSize: 12, color: 'var(--red)', padding: '4px 10px 0' }}>⚑ {p.confirm_note}</div>
+                    )}
+                    {/* confirmer's per-play actions */}
+                    {confirmMode && (
+                      <div style={{ display: 'flex', gap: 8, padding: '6px 2px 2px' }}>
+                        <button data-testid="confirm-yes" onClick={() => confirmPlay(p, p.confirm_status === 'confirmed' ? 'unconfirmed' : 'confirmed')} style={{
+                          flex: 1, minHeight: 44, borderRadius: 8, cursor: 'pointer', fontWeight: 700, fontSize: 13,
+                          border: '1px solid ' + (p.confirm_status === 'confirmed' ? 'var(--green3)' : 'var(--border2)'),
+                          background: p.confirm_status === 'confirmed' ? 'var(--greenl)' : 'var(--bg3)',
+                          color: p.confirm_status === 'confirmed' ? 'var(--green3)' : 'var(--text2)',
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                        }}><Check size={14} /> {p.confirm_status === 'confirmed' ? 'Confirmed' : 'Confirm'}</button>
+                        <button data-testid="confirm-flag" onClick={() => confirmPlay(p, p.confirm_status === 'flagged' ? 'unconfirmed' : 'flagged')} style={{
+                          flex: 1, minHeight: 44, borderRadius: 8, cursor: 'pointer', fontWeight: 700, fontSize: 13,
+                          border: '1px solid ' + (p.confirm_status === 'flagged' ? 'var(--red)' : 'var(--border2)'),
+                          background: p.confirm_status === 'flagged' ? 'var(--redl)' : 'var(--bg3)',
+                          color: p.confirm_status === 'flagged' ? 'var(--red)' : 'var(--text2)',
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                        }}><Flag size={14} /> {p.confirm_status === 'flagged' ? 'Flagged' : 'Flag'}</button>
+                      </div>
+                    )}
                     {editing === rowKey && (
                       <EditRow p={p} isBB={isBB} onFlag={() => flagPlay(p)} onDelete={() => deletePlay(p)} onSave={(patch: any) => saveEdit(p, patch)} onClose={() => setEditing(null)} />
                     )}

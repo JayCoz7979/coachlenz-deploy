@@ -15,7 +15,7 @@ from .routers import (
     playlists, assignments, packages, notifications, me, files, ingest, ai_detect,
     connections, scout, scout_football, onboarding, roster, staff, ad, recruiting, grades,
     legal, report_chat, learning, live_game, funnel, credits, agent, privacy,
-    halftime_leads, halftime_loop, live_voice,
+    halftime_leads, halftime_loop, live_voice, live_two_person,
 )
 from .workers.worker_ai_detect import AiDetectWorker
 from .workers.worker_analysis import AnalysisWorker
@@ -140,6 +140,7 @@ app.include_router(privacy.router)
 app.include_router(halftime_leads.router)
 app.include_router(halftime_loop.router)
 app.include_router(live_voice.router)
+app.include_router(live_two_person.router)
 
 
 @app.get("/health")

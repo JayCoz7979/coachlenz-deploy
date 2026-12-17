@@ -34,7 +34,7 @@ const smallBtn = (active = false): React.CSSProperties => ({
 })
 
 export default function PossessionScreen({
-  state, hasPlays, last3, onAction, onUndo, canUndo,
+  state, hasPlays, last3, onAction, onUndo, canUndo, lockReason,
 }: {
   state: PossessionState
   hasPlays: boolean
@@ -42,12 +42,17 @@ export default function PossessionScreen({
   onAction: (a: Action) => void
   onUndo: () => void
   canUndo: boolean
+  // Two-person SPLIT mode (Phase 2): when set, this device does not own the current
+  // possession, so taps are ignored and the buttons are dimmed with this note. Absent
+  // (single-device, primary, or confirm) the screen behaves exactly as before.
+  lockReason?: string | null
 }) {
   const [foulOpen, setFoulOpen] = useState(false)
   const { group, primary } = buttonsFor(state, hasPlays)
   const poss = state.possession
   const ourBall = poss === 'us'
   const bonus = bonusAt(state.format)
+  const locked = !!lockReason
 
   // Primary button color: scoring actions green-ish, negative red-ish, neutral gold.
   const colorFor = (a: Action): [string, string] => {
@@ -59,7 +64,7 @@ export default function PossessionScreen({
     return ['var(--gold)', '#1c1c1c']
   }
 
-  const tap = (a: Action) => { setFoulOpen(false); onAction(a) }
+  const tap = (a: Action) => { if (locked) return; setFoulOpen(false); onAction(a) }
 
   return (
     <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, marginBottom: 12 }}>
@@ -79,6 +84,13 @@ export default function PossessionScreen({
         </div>
       </div>
 
+      {/* SPLIT lock note: the other device owns this possession right now. */}
+      {locked && (
+        <div data-testid="poss-locked" style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: 'var(--text3)', marginBottom: 10, padding: '8px 10px', background: 'var(--bg3)', borderRadius: 8, border: '1px dashed var(--border2)' }}>
+          {lockReason}
+        </div>
+      )}
+
       {/* context line for the two blocking states */}
       {group === 'rebound' && (
         <div style={{ textAlign: 'center', fontSize: 13, fontWeight: 700, color: 'var(--gold)', marginBottom: 10 }}>
@@ -93,7 +105,7 @@ export default function PossessionScreen({
       )}
 
       {/* primary action grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: primary.length <= 2 ? '1fr 1fr' : '1fr 1fr', gap: 10, marginBottom: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: primary.length <= 2 ? '1fr 1fr' : '1fr 1fr', gap: 10, marginBottom: 10, opacity: locked ? 0.45 : 1, pointerEvents: locked ? 'none' : undefined }}>
         {primary.map((a, i) => {
           const [bg, fg] = colorFor(a)
           return (
@@ -106,8 +118,8 @@ export default function PossessionScreen({
       </div>
 
       {/* secondary row: foul is always available; jump ball + end period only in live play */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <button data-testid="poss-foul" onClick={() => setFoulOpen(o => !o)} style={{ ...smallBtn(foulOpen), flex: 1 }}>Foul</button>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, opacity: locked ? 0.45 : 1, pointerEvents: locked ? 'none' : undefined }}>
+        <button data-testid="poss-foul" onClick={() => { if (locked) return; setFoulOpen(o => !o) }} style={{ ...smallBtn(foulOpen), flex: 1 }}>Foul</button>
         {group === 'live' && <button data-testid="poss-held" onClick={() => tap({ kind: 'held' })} style={smallBtn()}>Jump ball</button>}
         {group === 'live' && <button data-testid="poss-endperiod" onClick={() => tap({ kind: 'endPeriod' })} style={smallBtn()}>End period</button>}
       </div>
@@ -144,10 +156,10 @@ export default function PossessionScreen({
       )}
 
       {/* big undo */}
-      <button data-testid="poss-undo" onClick={onUndo} disabled={!canUndo} style={{
+      <button data-testid="poss-undo" onClick={onUndo} disabled={!canUndo || locked} style={{
         width: '100%', minHeight: 56, borderRadius: 10, cursor: 'pointer', fontSize: 16, fontWeight: 800,
         background: 'transparent', border: '1px solid var(--border2)', color: 'var(--text3)',
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: canUndo ? 1 : 0.5,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: (canUndo && !locked) ? 1 : 0.5,
       }}><Undo2 size={18} /> Undo last play</button>
     </div>
   )
