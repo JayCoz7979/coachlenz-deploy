@@ -277,3 +277,30 @@ export function undo(tl: Timeline): Timeline {
   if (tl.states.length <= 1) return tl
   return { states: tl.states.slice(0, -1) }
 }
+
+// ── server-authoritative state: rebuild from the persisted play log ──────────────
+// The durable record of a game is its play log (persisted + synced + offline-cached),
+// not an in-memory timeline. Each basketball play carries the reducer event that produced
+// it (`poss_event`), so replaying those events from the opening state reconstructs the
+// EXACT current possession state after a reload or on a second device. Undo is then simply
+// "replay one fewer play": there is no separate history to lose when the page reloads or a
+// load effect re-seeds. This is the fix for Phase 1 FAIL #16 (undo not restoring period /
+// free-throw / possession across boundaries once the in-memory timeline was rebuilt as a
+// single snapshot).
+export function stateFromPlays(
+  plays: ReadonlyArray<{ poss_event?: LoggerEvent | null }>,
+  fmt: GameFormat,
+): PossessionState {
+  let s = initialState({ format: fmt })
+  for (const p of plays) {
+    if (p && p.poss_event) s = applyEvent(s, p.poss_event)
+  }
+  return s
+}
+
+/** True when the play log carries reducer events (a game logged by the possession screen),
+ *  so `stateFromPlays` can rebuild it. A legacy/pre-Phase-1 game has plays without events
+ *  and must fall back to the stored snapshot for its current state. */
+export function playsHaveEvents(plays: ReadonlyArray<{ poss_event?: LoggerEvent | null }>): boolean {
+  return plays.some(p => p && p.poss_event != null)
+}

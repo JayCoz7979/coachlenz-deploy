@@ -25,15 +25,15 @@ import {
   restoreFromPlays, paywallFromError, type LoggerMode,
 } from '@/components/live/logic'
 import {
-  type PossessionState, type GameFormat, type Timeline,
-  initialState, newTimeline, current, step, undo as undoTimeline,
+  type PossessionState, type GameFormat, type LoggerEvent,
+  applyEvent, stateFromPlays, playsHaveEvents,
 } from '@/components/live/possession'
 import { plan, type Action } from '@/components/live/possessionRows'
 import PossessionScreen from '@/components/live/PossessionScreen'
 import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown } from 'lucide-react'
 
 type Cur = Record<string, any>
-type Play = { event_id?: string; client_uid?: string; synced?: boolean; _pending?: boolean; [k: string]: any }
+type Play = { event_id?: string; client_uid?: string; synced?: boolean; _pending?: boolean; poss_event?: LoggerEvent | null; [k: string]: any }
 type Config = {
   sport: string; team_name?: string; terminology_system?: string; custom_routes?: string[]
   league_format?: string; our_roster?: { jersey: string; name?: string }[]
@@ -87,21 +87,13 @@ const formatClockInput = (raw?: string): string => {
 const pickBbFormat = (cfg?: { league_format?: string } | null): GameFormat =>
   (cfg?.league_format === 'halves_2' || cfg?.league_format === 'college_men') ? 'halves_2' : 'quarters_4'
 
-// Build the possession timeline at load. The server snapshot (if any) is authoritative and
-// restores the exact live state; otherwise we open a fresh state at the restored period and
-// possession so a reload mid-game doesn't reset the arrow/fouls to tip-off.
-function seedTimeline(
-  cfg: { league_format?: string } | null,
-  snapshot: { state?: any } | null | undefined,
-  restored: { period: string | null; mode: LoggerMode | null },
-): Timeline {
-  if (snapshot && snapshot.state && typeof snapshot.state === 'object' && Object.keys(snapshot.state).length) {
-    return newTimeline(snapshot.state as PossessionState)
-  }
-  const fmt = pickBbFormat(cfg)
-  const period = restored.period === 'OT' ? 3 : (Number(restored.period) || 1)
-  const possession = restored.mode === 'them' ? 'them' : 'us'
-  return newTimeline(initialState({ format: fmt, period, possession }))
+// The live possession state is DERIVED from the play log (stateFromPlays), not an in-memory
+// timeline, so a reload or a load-effect re-seed can never lose undo history. On load we only
+// need the game FORMAT (quarters_4 / halves_2); a stored snapshot's format wins over the
+// setup default so a resumed game keeps the level it was created with.
+function readFormat(cfg: { league_format?: string } | null, snapshot: { format?: string } | null | undefined): GameFormat {
+  if (snapshot?.format === 'halves_2' || snapshot?.format === 'quarters_4') return snapshot.format
+  return pickBbFormat(cfg)
 }
 
 export default function LoggerPage() {
@@ -130,10 +122,12 @@ export default function LoggerPage() {
   // $7 Live Tracker gate. The server refuses every write for an unpaid org; when it
   // does, the entry panel is replaced by the paywall (the log stays readable).
   const [locked, setLocked] = useState<string | null>(null)
-  // Basketball possession timeline (Phase 1). The parent owns it alongside `plays` so a tap
-  // (append a play) and the possession advance move together and can never desync; UNDO pops
-  // both. Seeded on load from the server snapshot, else from the restored last play.
-  const [tl, setTl] = useState<Timeline>(() => newTimeline())
+  // Basketball possession (Phase 1). The live state is DERIVED from `plays` (each basketball
+  // play carries its reducer event), so a tap and its possession advance can never desync and
+  // UNDO is just "replay one fewer play" — exact and reload-proof. We keep only the game format
+  // and the last server snapshot (a fallback for legacy games whose plays predate the reducer).
+  const [fmt, setFmt] = useState<GameFormat>('quarters_4')
+  const [snapshotState, setSnapshotState] = useState<PossessionState | null>(null)
 
   const playsRef = useRef<Play[]>([])
   const syncing = useRef(false)
@@ -194,7 +188,9 @@ export default function LoggerPage() {
       // Seed the possession timeline: prefer the server's authoritative snapshot, else
       // rebuild an opening state from the restored period/possession of the last play.
       if (r.data.config?.sport === 'basketball') {
-        setTl(seedTimeline(r.data.config, r.data.possession_state, restored))
+        setFmt(readFormat(r.data.config, r.data.possession_state))
+        const snap = r.data.possession_state?.state
+        setSnapshotState(snap && typeof snap === 'object' && Object.keys(snap).length ? (snap as PossessionState) : null)
       }
       setOnline(true)
       setTimeout(() => sync(), 0)
@@ -204,7 +200,7 @@ export default function LoggerPage() {
         setScoreUs(restored.scoreUs); setScoreThem(restored.scoreThem)
         if (restored.period) setPeriod(restored.period)
         if (restored.mode) setModeRaw(restored.mode)
-        if (localCfg.sport === 'basketball') setTl(seedTimeline(localCfg, null, restored))
+        if (localCfg.sport === 'basketball') setFmt(readFormat(localCfg, null))
       }
       // Offline / server error: only hard-fail if we have nothing cached to work from.
       if (localCfg) { setOnline(false) }
@@ -234,8 +230,20 @@ export default function LoggerPage() {
   const isBB = sport === 'basketball'
   const systems: TermSystem[] = parseTermSystems(config?.terminology_system)
   const lateGame = isBB && (() => { const s = mmssToSec(clock); return s !== null && s < 120 })()
-  // Numeric current period (OT -> 5 for football, 3 for basketball) for logging + report scope.
-  const periodNum = period === 'OT' ? (isBB ? 3 : 5) : (Number(period) || 1)
+
+  // The live possession state, derived from the play log. A possession-screen game replays its
+  // events (exact + reload-proof); a legacy game with no events falls back to the last stored
+  // snapshot. This is what the screen renders and what UNDO rewinds.
+  const computeState = useCallback(
+    (ps: Play[]): PossessionState =>
+      (!playsHaveEvents(ps) && ps.length > 0 && snapshotState) ? snapshotState : stateFromPlays(ps, fmt),
+    [fmt, snapshotState],
+  )
+  const possState = useMemo(() => computeState(plays), [computeState, plays])
+
+  // Numeric current period for logging + report scope. Basketball reads it from the derived
+  // possession state (the state machine owns the period); football/manual uses the selector.
+  const periodNum = isBB ? possState.period : (period === 'OT' ? 5 : (Number(period) || 1))
 
   // Switching play type clears the other type's detail (no run gap on a pass, etc.).
   const set = (k: string, v: any) => setCur(c => (
@@ -348,12 +356,12 @@ export default function LoggerPage() {
   // vocabulary, advance the possession timeline, and persist the new snapshot.
   const logEvent = useCallback((action: Action) => {
     if (!config || locked !== null) return
-    const state = current(tl)
+    const state = possState
     const p = plan(state, action)
+    const next = applyEvent(state, p.event)
+    if (next === state) return            // not allowed right now: log nothing (never desyncs)
     const [nextUs, nextThem] = applyScore(scoreUs, scoreThem, p.points)
     if (p.points.us || p.points.them) { setScoreUs(nextUs); setScoreThem(nextThem) }
-    const next = step(tl, p.event)
-    const st = current(next)
     const play: Play = {
       ...p.row,
       play_number: plays.length + 1,
@@ -362,37 +370,36 @@ export default function LoggerPage() {
       score_us: Number(nextUs) || 0,
       score_them: Number(nextThem) || 0,
       half: state.period,                 // tag the play with the period it happened in
+      poss_event: p.event,                // reducer event -> rebuilds the exact state on reload
       client_uid: newUid(),
       synced: false,
     }
     setPlays(ps => [...ps, play])
-    setTl(next)
-    setPeriod(String(st.period))
-    putSnapshot(st)
+    putSnapshot(next)
     setError(''); setOk(p.points.us || p.points.them ? `logged · ${nextUs}-${nextThem}` : 'logged')
     setTimeout(() => setOk(''), 1200)
     setTimeout(() => sync(), 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, locked, tl, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot])
+  }, [config, locked, possState, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot])
 
   // Undo reverses the last tap: pop the play (rolling the score back unless hand-edited),
   // step the timeline back to the EXACT prior state, and persist it.
   const undoEvent = useCallback(async () => {
     const last = plays[plays.length - 1]
     if (!last) return
-    setPlays(ps => ps.slice(0, -1))
+    const remaining = plays.slice(0, -1)
+    setPlays(remaining)
     if (String(last.score_us ?? '') === String(Number(scoreUs) || 0) && String(last.score_them ?? '') === String(Number(scoreThem) || 0)) {
-      const prev = plays[plays.length - 2]
+      const prev = remaining[remaining.length - 1]
       setScoreUs(String(prev ? Number(prev.score_us) || 0 : 0))
       setScoreThem(String(prev ? Number(prev.score_them) || 0 : 0))
     }
-    const back = undoTimeline(tl)
-    setTl(back)
-    const st = current(back)
-    setPeriod(String(st.period))
-    putSnapshot(st)
+    // The prior state is the play log with the last play dropped, replayed from the opening
+    // state — exact across period / free-throw / possession boundaries, and identical to what
+    // a reload would show because it is the same derivation (stateFromPlays).
+    putSnapshot(computeState(remaining))
     if (last.event_id) { try { await api.delete(`/live/play/${last.event_id}`) } catch {} }
-  }, [plays, scoreUs, scoreThem, tl, putSnapshot])
+  }, [plays, scoreUs, scoreThem, computeState, putSnapshot])
 
   // Edits are keyed by client_uid (stable offline). A synced play also hits the server;
   // an unsynced (queued) play just updates locally and carries the change when it syncs.
@@ -507,7 +514,7 @@ export default function LoggerPage() {
           <>
             {lateGame && <div style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--gold)', fontWeight: 700, textAlign: 'center' }}>⏱ Late game (&lt;2:00), flagged automatically</div>}
             <PossessionScreen
-              state={current(tl)}
+              state={possState}
               hasPlays={plays.length > 0}
               last3={plays.slice(-3).reverse().map(p => playSummary(p, true))}
               onAction={logEvent}
@@ -571,7 +578,7 @@ export default function LoggerPage() {
           )}
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
             <span style={lbl}>Other report</span>
-            <span style={{ fontSize: 11, color: 'var(--text3)' }}>as of {isBB ? (period === 'OT' ? 'OT' : `Half ${period}`) : (period === 'OT' ? 'OT' : `Q${period}`)}</span>
+            <span style={{ fontSize: 11, color: 'var(--text3)' }}>as of {isBB ? (possState.period >= 3 ? 'OT' : `Half ${possState.period}`) : (period === 'OT' ? 'OT' : `Q${period}`)}</span>
           </div>
           <div style={{ marginBottom: 12 }}>
             <TapGroup

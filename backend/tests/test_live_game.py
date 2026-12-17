@@ -104,6 +104,20 @@ def test_event_to_play_round_trip_exposes_extra():
     assert view["extra"]["route"] == "Slant"
 
 
+def test_poss_event_round_trips_for_reload_proof_undo():
+    # Phase 1 FAIL #16 fix: a basketball play carries the reducer event that produced it, so
+    # the client rebuilds the exact possession state (and undo history) from the play log on a
+    # reload. The event must survive _play_to_event -> _event_to_play unchanged.
+    ev = {"kind": "foul", "foulType": "common", "on": "them"}
+    p = PlayEntry(possession="us", half=2, result="Common Foul", poss_event=ev)
+    e = _play_to_event(ORG, GAME, p)
+    assert e.extra_data["poss_event"] == ev        # persisted in extra_data
+    e.id = GAME
+    view = _event_to_play(e)
+    assert view["poss_event"] == ev                # promoted back to the top level on read
+    assert view["half"] == 2
+
+
 # ── halftime event filter (worker) ───────────────────────────────────────────
 def _ev(**extra):
     return types.SimpleNamespace(extra_data=extra)
