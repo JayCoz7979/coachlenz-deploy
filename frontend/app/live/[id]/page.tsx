@@ -171,6 +171,10 @@ export default function LoggerPage() {
     const localCfg = loadCfg(sessionId)
     if (localCfg) setConfig(localCfg)
     if (localPlays.length) setPlays(localPlays)
+    // Set the format from the cached config in the same synchronous batch as setConfig,
+    // so a reload's first paint reads the real period label (H1 for halves) instead of
+    // flashing the quarters_4 default (Q1) until the server response arrives. (#16 polish)
+    if (localCfg && localCfg.sport === 'basketball') setFmt(readFormat(localCfg, null))
     api.get(`/live/session/${sessionId}`).then(r => {
       setConfig(r.data.config); saveCfg(sessionId, r.data.config)
       setOpponent(r.data.opponent || 'Opponent')

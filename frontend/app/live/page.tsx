@@ -112,6 +112,10 @@ export default function LiveSetupPage() {
   // paywall. Past games stay listed (and viewable) either way.
   const [access, setAccess] = useState<boolean | null>(null)
   const [paywallMsg, setPaywallMsg] = useState('')
+  // Abandon a stuck/mistaken game: two-tap confirm, then POST abandon (flips it off the
+  // live list without deleting plays, film or reports, and without touching billing).
+  const [confirmAbandon, setConfirmAbandon] = useState<string | null>(null)
+  const [abandonBusy, setAbandonBusy] = useState(false)
 
   useEffect(() => { fetchMe() }, [])
   useEffect(() => {
@@ -134,6 +138,19 @@ export default function LiveSetupPage() {
       if (chosen.length) { setLockedSports(chosen); setSport(chosen[0] as Sport) }
     }).catch(() => {})
   }, [user])
+
+  async function abandonSession(id: string) {
+    setAbandonBusy(true)
+    try {
+      await api.post(`/live/sessions/${id}/abandon`)
+      setSessions(prev => prev.filter(s => s.session_id !== id))
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || 'Could not remove that game. Try again.')
+    } finally {
+      setAbandonBusy(false)
+      setConfirmAbandon(null)
+    }
+  }
 
   const isFootball = sport === 'football' || sport === 'flag_football'
 
@@ -221,16 +238,35 @@ export default function LiveSetupPage() {
             <div style={section}>{access === false ? 'Your past games' : 'Resume a game'}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {sessions.map(s => (
-                <Link key={s.session_id} href={`/live/${s.session_id}`} style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', textDecoration: 'none', minHeight: 48,
-                  background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 8, padding: '12px 14px', color: 'var(--text)',
-                }}>
-                  <span>
-                    <span style={{ fontSize: 15 }}>{SPORT_META[s.sport]?.emoji} {s.team_name || 'Us'} vs {s.opponent}</span>
-                    <span style={{ display: 'block', fontSize: 12, color: 'var(--text3)' }}>{s.play_count} plays logged</span>
-                  </span>
-                  <ChevronRight size={18} style={{ color: 'var(--text3)' }} />
-                </Link>
+                <div key={s.session_id} style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+                  <Link href={`/live/${s.session_id}`} style={{
+                    flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', textDecoration: 'none', minHeight: 48,
+                    background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 8, padding: '12px 14px', color: 'var(--text)',
+                  }}>
+                    <span style={{ minWidth: 0 }}>
+                      <span style={{ fontSize: 15 }}>{SPORT_META[s.sport]?.emoji} {s.team_name || 'Us'} vs {s.opponent}</span>
+                      <span style={{ display: 'block', fontSize: 12, color: 'var(--text3)' }}>{s.play_count} plays logged</span>
+                    </span>
+                    <ChevronRight size={18} style={{ color: 'var(--text3)' }} />
+                  </Link>
+                  {confirmAbandon === s.session_id ? (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" disabled={abandonBusy} onClick={() => abandonSession(s.session_id)} aria-label="Confirm remove this game" style={{
+                        minHeight: 48, padding: '0 14px', borderRadius: 8, border: '1px solid #c0392b', cursor: 'pointer',
+                        background: '#c0392b', color: '#fff', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
+                      }}>{abandonBusy ? '…' : 'Remove'}</button>
+                      <button type="button" disabled={abandonBusy} onClick={() => setConfirmAbandon(null)} aria-label="Keep this game" style={{
+                        minHeight: 48, padding: '0 12px', borderRadius: 8, border: '1px solid var(--border2)', cursor: 'pointer',
+                        background: 'var(--bg3)', color: 'var(--text)', fontSize: 13,
+                      }}>Keep</button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmAbandon(s.session_id)} title="Abandon this game" aria-label={`Abandon game: ${s.team_name || 'Us'} vs ${s.opponent}`} style={{
+                      width: 48, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48,
+                      borderRadius: 8, border: '1px solid var(--border2)', background: 'var(--bg3)', color: 'var(--text3)', cursor: 'pointer', fontSize: 18, lineHeight: 1,
+                    }}>✕</button>
+                  )}
+                </div>
               ))}
             </div>
           </div>

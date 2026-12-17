@@ -571,6 +571,33 @@ async def list_sessions(
     return {"sessions": out}
 
 
+@router.post("/sessions/{session_id}/abandon")
+async def abandon_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    _org: Organization = Depends(live_tracker_org),
+    db: AsyncSession = Depends(get_db),
+):
+    """Abandon a live game so it stops showing under "Resume a game".
+
+    Non-destructive on purpose: the game row, its logged plays/events and any report
+    stay intact — only the status flips off "live", which drops it from the live list
+    (list_sessions filters status == "live"). This is the in-app way to clear a stuck
+    or mistaken game. Scoped to the caller's org; does not touch billing or the $7
+    unlock, the breakdown pipeline, or football logging.
+    """
+    result = await db.execute(
+        select(Game).where(Game.id == session_id, Game.organization_id == user.organization_id)
+    )
+    game = result.scalar_one_or_none()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+    if game.status == "live":
+        game.status = "abandoned"
+        await db.commit()
+    return {"ok": True, "session_id": str(session_id), "status": game.status}
+
+
 @router.get("/session/{session_id}")
 async def get_session(
     session_id: str,
