@@ -18,7 +18,7 @@ import Link from 'next/link'
 import api from '@/lib/api'
 import LiveTrackerPaywall from '@/components/live/Paywall'
 import { paywallFromError } from '@/components/live/logic'
-import { Loader2, ArrowLeft, RefreshCw, TrendingUp, ShieldAlert, Target, Info } from 'lucide-react'
+import { Loader2, ArrowLeft, RefreshCw, TrendingUp, ShieldAlert, Target, Info, Mic } from 'lucide-react'
 
 const card: CSSProperties = { background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, marginBottom: 12 }
 const lbl: CSSProperties = { fontSize: 11, color: 'var(--text3)', fontWeight: 700, letterSpacing: '0.05em', marginBottom: 8, display: 'block', textTransform: 'uppercase' }
@@ -28,6 +28,8 @@ const tileLbl: CSSProperties = { fontSize: 10.5, color: 'var(--text3)', fontWeig
 type Sheet = any
 
 function num(v: any): string { return v === null || v === undefined ? '—' : String(v) }
+// Plain USD, always 2 decimals so a $0.00 game reads cleanly next to the $2.00 budget.
+function usd(v: any): string { return '$' + (Number(v) || 0).toFixed(2) }
 
 function Tile({ value, label }: { value: any; label: string }) {
   return (
@@ -67,6 +69,9 @@ export default function HalftimeLoopPage() {
   const sessionId = String(useParams().id)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [cost, setCost] = useState<any>(null)
+  // This game's voice spend, from GET /live/{id}/voice-cost (server-authoritative, summed
+  // from each voice-logged play's metered extra_data). Advisory/display only.
+  const [voiceCost, setVoiceCost] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [paywall, setPaywall] = useState<string | null>(null)
@@ -79,6 +84,11 @@ export default function HalftimeLoopPage() {
       const r = await api.get(`/live/${sessionId}/halftime-loop`, { params: refresh ? { refresh: true } : {} })
       setSheet(r.data.sheet)
       setCost(r.data.cost)
+      // Voice cost is a separate advisory endpoint; a failure here must never break the
+      // sheet, so it loads independently and is simply absent if it cannot be read.
+      api.get(`/live/${sessionId}/voice-cost`)
+        .then(vr => setVoiceCost(vr.data))
+        .catch(() => setVoiceCost(null))
     } catch (e: any) {
       const pw = paywallFromError(e)
       if (pw) setPaywall(pw.message)
@@ -145,6 +155,25 @@ export default function HalftimeLoopPage() {
         vs {sheet.opponent} · first half · {num(sheet.possessions?.ours)} our poss. / {num(sheet.possessions?.theirs)} theirs
         {ph.summary ? <> · {ph.summary}</> : null}
       </p>
+
+      {/* Per-game voice cost (advisory, display only). Always shown once loaded — a game
+          with no voice plays reads $0.00, never hidden. Logging is never gated on cost. */}
+      {voiceCost ? (
+        <div data-testid="voice-cost-line" style={{ ...card, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+          <Mic size={16} style={{ color: 'var(--gold)', flexShrink: 0, marginTop: 2 }} />
+          <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.5 }}>
+            Voice this game: <b style={{ color: 'var(--text)' }}>{usd(voiceCost.parse_usd)}</b> of the {usd(voiceCost.halftime_tripwire_usd)} game budget
+            {voiceCost.voice_plays
+              ? ` · ${voiceCost.voice_plays} play${voiceCost.voice_plays === 1 ? '' : 's'} logged by voice`
+              : ' · no voice plays yet'}.
+            {voiceCost.flagged ? (
+              <span style={{ display: 'block', color: 'var(--gold)', fontWeight: 700, marginTop: 4 }}>
+                Over the {usd(voiceCost.flag_usd)} voice flag for this game — logging is never blocked by cost.
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {/* Upsell when gated (no paid breakdown yet) */}
       {sheet.gated && (
