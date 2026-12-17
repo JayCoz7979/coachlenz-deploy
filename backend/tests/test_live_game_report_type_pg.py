@@ -740,3 +740,101 @@ async def test_abandon_drops_a_live_game_from_the_list_and_is_org_scoped(pg):
     # Non-destructive: the row and its 2 logged plays are still in the DB.
     assert await pg.fetchval("SELECT status FROM games WHERE id = $1", game_a) == "abandoned"
     assert await pg.fetchval("SELECT count(*) FROM events WHERE game_id = $1 AND event_type = 'play'", game_a) == 2
+
+
+# ── (g) Phase 2 voice capture: play persistence + per-game cost over real HTTP/PG ──
+async def _fake_parse(transcript, roster, meter):
+    """Stub the Tier-3 LLM so the endpoint test never hits the network but still meters
+    a call (so the cost envelope is exercised)."""
+    class _U:
+        input_tokens = 100
+        output_tokens = 20
+        cache_creation_input_tokens = 0
+        cache_read_input_tokens = 0
+    meter.track("claude-sonnet-4-6", _U())
+    return {"action": {"kind": "made", "pts": 2}, "confidence": 0.7,
+            "extra": {"jersey": "13"}, "note": None}
+
+
+@pytest.mark.integration
+@needs_pg
+async def test_voice_play_persists_and_voice_cost_sums_over_http(pg):
+    """A voice-logged basketball play carries its openness/spot/credit metadata + cost
+    telemetry through POST /live/plays, promotes on read, and GET /live/{id}/voice-cost
+    sums only the voice plays. voice-parse is basketball-only, gated, and wraps the cost."""
+    await _apply(pg, include_065=True)
+    org = await pg.fetchval(
+        "INSERT INTO organizations (name, slug, live_tracker_purchased_at) "
+        "VALUES ('Voice Org', 'voice-org', now()) RETURNING id")
+    user = await pg.fetchval(
+        "INSERT INTO users (organization_id, name, email, hashed_password, role) "
+        "VALUES ($1, 'Coach', 'voice@example.com', 'x', 'owner') RETURNING id", org)
+    game = await pg.fetchval(
+        "INSERT INTO games (organization_id, title, sport, opponent, status) "
+        "VALUES ($1, 'Friday', 'basketball', 'Rivals', 'live') RETURNING id", org)
+    t = _token(user, org)
+
+    plays = [
+        {"possession": "us", "half": 1, "poss_event": {"kind": "opening_tip", "possession": "us"},
+         "result": "Opening Tip", "client_uid": "tip-1"},
+        {"possession": "us", "half": 1, "poss_event": {"kind": "made_fg"},
+         "shot_result": "Made", "possession_result": "3 pts", "shot_zone": "wing3_left",
+         "voice_logged": True, "voice_transcript": "twenty three made a three open left wing",
+         "voice_stt_seconds": 1.6, "voice_parse_usd": 0.0, "voice_parse_tokens": 0,
+         "shooter_jersey": "23", "shot_contested": "open", "shot_spot": "left_wing", "client_uid": "v-1"},
+        {"possession": "us", "half": 1, "poss_event": {"kind": "turnover"},
+         "shot_result": "Turnover Before Shot", "possession_result": "Turnover",
+         "voice_logged": True, "voice_transcript": "turnover steal by seven",
+         "voice_stt_seconds": 1.2, "voice_parse_usd": 0.004, "voice_parse_tokens": 210,
+         "turnover_type": "steal", "steal_jersey": "7", "client_uid": "v-2"},
+    ]
+    r = await _api("POST", "/live/plays", t, json={"session_id": str(game), "plays": plays})
+    assert r.status_code == 200, r.text
+
+    got = {p["client_uid"]: p for p in (await _api("GET", f"/live/session/{game}", t)).json()["plays"]}
+    assert got["v-1"]["shot_contested"] == "open" and got["v-1"]["shot_spot"] == "left_wing"
+    assert got["v-1"]["shooter_jersey"] == "23" and got["v-1"]["voice_logged"] is True
+    assert got["v-2"]["steal_jersey"] == "7" and got["v-2"]["turnover_type"] == "steal"
+
+    c = (await _api("GET", f"/live/{game}/voice-cost", t)).json()
+    assert c["voice_plays"] == 2
+    assert c["parse_usd"] == 0.004
+    assert c["parse_tokens"] == 210
+    assert c["stt_seconds"] == 2.8
+    assert c["flagged"] is False and c["flag_usd"] == 1.0
+    assert c["halftime_tripwire_usd"] == 2.0
+
+    # voice-parse: metered cost envelope (LLM stubbed), returns the structured action
+    with patch("backend.routers.live_voice.parse_voice_llm", new=_fake_parse):
+        r = await _api("POST", f"/live/session/{game}/voice-parse", t,
+                       json={"transcript": "thirteen made two", "roster": ["13"], "stt_seconds": 1.1})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["action"] == {"kind": "made", "pts": 2}
+    assert body["cost"]["parse_tokens"] == 120 and body["cost"]["this_parse_usd"] > 0
+    assert body["cost"]["stt_seconds"] == 1.1
+
+
+@pytest.mark.integration
+@needs_pg
+async def test_voice_endpoints_are_gated_and_basketball_only(pg):
+    await _apply(pg, include_065=True)
+    # Unpaid org -> 403 on both voice routes (the $7 Live-Tracker gate).
+    unpaid_org = await pg.fetchval(
+        "INSERT INTO organizations (name, slug) VALUES ('Unpaid', 'unpaid-voice') RETURNING id")
+    unpaid_user = await pg.fetchval(
+        "INSERT INTO users (organization_id, name, email, hashed_password, role) "
+        "VALUES ($1, 'Coach', 'unpaid-voice@example.com', 'x', 'owner') RETURNING id", unpaid_org)
+    unpaid_game = await pg.fetchval(
+        "INSERT INTO games (organization_id, title, sport, opponent, status) "
+        "VALUES ($1, 'G', 'basketball', 'R', 'live') RETURNING id", unpaid_org)
+    tu = _token(unpaid_user, unpaid_org)
+    assert (await _api("GET", f"/live/{unpaid_game}/voice-cost", tu)).status_code == 403
+    assert (await _api("POST", f"/live/session/{unpaid_game}/voice-parse", tu,
+                       json={"transcript": "x"})).status_code == 403
+
+    # Paid football game -> voice is basketball-only (422), before any LLM call.
+    orgf, userf, gamef = await _seed(pg, "voice-fb", plays=0)
+    tf = _token(userf, orgf)
+    assert (await _api("POST", f"/live/session/{gamef}/voice-parse", tf,
+                       json={"transcript": "x"})).status_code == 422

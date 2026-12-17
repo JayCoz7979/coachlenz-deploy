@@ -10,6 +10,18 @@ Scope guardrails honored: the free **Live Game Logger** fields and film-analysis
 behavior are unchanged (AGENTS.md); no pricing/billing config was touched; the loop is
 read-only (no credit spend, no `AnalysisUsage` write, no `/auto-detect`).
 
+> **Phase 2 update (voice capture).** Three of the named blockers below —
+> **#2 per-player fouls**, **#3 shot openness/contested**, **#4 inbound SIDE** — are now
+> **CLOSED for any play logged by voice**: the voice parser captures the committing
+> jersey, open/contested, shot spot, and left/right/baseline inbound side, those ride on
+> the play row (`backend/routers/live_game.py::_EXTRA_KEYS`), and the sheet reads them
+> (`shot_quality.openness` / `.by_spot`, `special_situations.inbound_side`,
+> `fouls.our_player_fouls`). A gap's `data_gaps` line now appears **only while that
+> dimension is still empty** (no voice play captured it yet), so the sheet never hides
+> data it has nor claims data it doesn't. Each blocker notes its new status inline.
+> **Still open:** #1 (kept/dismissed state), #5 (coach's own set-name language), #6/#7
+> (opponent-PPP and second-chance/end-of-period signals) are unchanged by Phase 2.
+
 ## What the first-half Live Tracker actually captures (and the loop uses)
 All in `events.extra_data` (JSONB), `event_type='play'`, first half via `half == 1`:
 `defensive_set`, `pressure_applied`, `help_defense`, `opp_ball_handler`,
@@ -37,17 +49,30 @@ All in `events.extra_data` (JSONB), `event_type='play'`, first half via `half ==
    `fouls.opponent_fouls_drawn_on_us`. Player foul counts are reported only if present
    and otherwise flagged `our_player_fouls_captured = false` + a `data_gaps` line. Nothing
    is invented.
+   **Phase 2 — CLOSED for voice plays.** A voice foul carries the committing player
+   (`voiceGrammar` → `action.player`), mapped to `fouled_by_jersey` on a foul charged to
+   us; `fouls.our_player_fouls` then lists real counts and the gap line drops once any
+   voice foul lands. Tap-logged fouls still have no per-player UI, so the gap line remains
+   until a voice foul is logged.
 
 3. **Shot openness / contested — no field.**
    *Decision:* shot quality is graded on **zone + entry context** (transition/rim-run),
    never on makes/misses; openness is reported as a `data_gaps` line. A 0-for-5 stretch
    of good looks therefore never becomes a "stop calling" item.
+   **Phase 2 — CLOSED for voice plays.** Voice captures `shot_contested`
+   (open/contested/heavily_contested) and `shot_spot`; they land on the play row and the
+   sheet reports `shot_quality.openness`, `contested_rate_pct`, and `by_spot`. Grading
+   stays independent of makes/misses (openness is *added*, it does not change the tier
+   math). The gap line drops once any voice shot carries openness.
 
 4. **Inbound SIDE (left/right) — not captured.** Only `BLOB` (baseline) vs `SLOB`
    (sideline) vs `ATO` exist.
    *Decision:* special situations are bucketed **by area only**, split offense/defense;
    the "by side" dimension is noted as not captured. (A sideline inbounds never lands in
    the baseline count — covered by a test.)
+   **Phase 2 — CLOSED for voice plays.** Voice captures `inbound_side`
+   (left/right/baseline) in an inbound context; the sheet reports
+   `special_situations.inbound_side` and the gap line drops once any voice inbound lands.
 
 5. **The coach's own set-name / system language — not stored.** `coach_scheme_tags` only
    captures set names tagged on whoever was charted (the *opponent*, in an opponent
@@ -63,7 +88,25 @@ All in `events.extra_data` (JSONB), `event_type='play'`, first half via `half ==
    approximated from `offensive_rebound` (labelled approximate); end of quarter/half is
    inferred from `half` + the `late_game` flag (no explicit flag exists).
 
-## Out of scope (phase 2, as the brief states)
+## Phase 2 — voice capture: what it adds, and its own remaining gaps
+- **Parser:** `frontend/components/live/voiceGrammar.ts` (Tier 2, on-device, free). Maps a
+  spoken utterance to the SAME Phase 1 `Action` + additive `VoiceExtra`, so voice feeds the
+  one `logEvent` path — no parallel voice-only possession state. Online Tier-3 fallback:
+  `POST /live/session/{id}/voice-parse` (`backend/services/voice_parse.py`), one metered
+  call, only when the grammar is below its confidence bar AND the device is online; it
+  never logs and never blocks a tap.
+- **Cost guardrail (advisory, never a gate):** each voice play carries `voice_logged`,
+  `voice_stt_seconds`, `voice_parse_tokens`, `voice_parse_usd`. `GET /live/{id}/voice-cost`
+  sums them per game and flags a game over **$1** of voice cost, sitting next to the
+  halftime loop's **$2/game** tripwire (`halftime_tripwire_usd`). Logging is never gated on
+  cost.
+- **Remaining voice gap (honest):** where the browser has no Web Speech API, the mic falls
+  back to **record + queue** a clip locally (tap logging is never blocked), but there is no
+  server-side audio-STT endpoint yet, so a queued clip is held, not transcribed. On-device
+  transcription (Chrome/Edge/Android, Safari) covers the primary path; a server STT lane is
+  a later slice.
+
+## Out of scope (later phases)
 - Quarter-break one-liner.
 - Post-game plan-vs-reality page. **Persistence hook:** the computed sheet is stored in
   `halftime_loop_runs.sheet` (migration 070) so that page can read it back without

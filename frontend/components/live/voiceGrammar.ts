@@ -2,29 +2,50 @@
 //
 // Pure and React-free (unit-tested with `node --test`, which strips the TS types).
 // It maps a spoken transcript to a Phase 1 `Action` (the SAME union the tap screen
-// produces, from possessionRows.ts) plus a confidence score, so voice feeds the exact
-// same plan() -> applyEvent() -> POST /live/plays flow — one source of truth for
-// possession and points. No network: this is Tier 2 of the three-tier spec. The optional
-// LLM parse (Tier 3) is only reached when this returns low confidence.
+// produces, from possessionRows.ts) plus optional row metadata and a confidence score,
+// so voice feeds the exact same plan() -> applyEvent() -> POST /live/plays flow — one
+// source of truth for possession and points. No network: this is Tier 2 of the spec.
+// The optional LLM parse (Tier 3) is only reached when this returns low confidence AND
+// the device is online; the caller owns that escalation.
 //
-// It never calls the reducer or looks at game state; it only interprets words. The
-// caller (VoiceCapture) decides, from `confidence`, whether to auto-confirm (~2.5s) or
-// require a tap, and whether to escalate to the LLM.
+// Coach talk, not form talk: "13, open look, left wing, missed." "Foul on 4, his third."
+// "Turnover, bad pass." "23 three made, assisted by 5, fast break."
+//
+// It never calls the reducer or looks at game state; it only interprets words. Team
+// attribution for a jersey (shooter = possessing team, foul-on = the committing team)
+// is resolved at log time from possession, not here.
 
 import type { Action } from './possessionRows'
 import type { Team, FoulType } from './possession'
 
-// Row metadata captured by voice that is additive to the Action (closes the sheet's
-// data gaps from docs/halftime_loop_blockers.md). These ride on the logged play row,
-// not the possession Action, so they never change possession or points.
+export type ShotSpot =
+  | 'left_wing' | 'right_wing' | 'top' | 'left_corner' | 'right_corner'
+  | 'left_elbow' | 'right_elbow' | 'nail' | 'paint' | 'free_throw_line'
+  | 'left_block' | 'right_block'
+
+export type TurnoverType =
+  | 'bad_pass' | 'travel' | 'double_dribble' | 'out_of_bounds'
+  | 'shot_clock' | 'three_seconds' | 'offensive_foul' | 'lost_ball' | 'steal' | 'other'
+
+// Additive metadata captured by voice that rides on the logged play row — it never
+// changes possession or points (that is the Action's job). Closes the sheet data gaps
+// in docs/halftime_loop_blockers.md: shot openness, inbound side, plus richer credits.
 export type VoiceExtra = {
-  shot_contested?: 'open' | 'contested' | 'heavily_contested'
+  shot_contested?: 'open' | 'contested' | 'heavily_contested'   // gap #3 openness
+  inbound_side?: 'left' | 'right' | 'baseline'                  // gap #4 BLOB/SLOB side
+  spot?: ShotSpot
+  fast_break?: boolean
+  jersey?: string            // primary roster number spoken (the shooter / ball handler)
+  assist_jersey?: string     // "assisted by 5" on a made shot
+  steal_jersey?: string      // defender who stole (credit on a forced turnover)
+  block_jersey?: string      // defender who blocked (credit on a blocked miss)
+  turnover_type?: TurnoverType
 }
 
 export type VoiceParse = {
   action: Action | null
-  // 0..1. >= CONFIDENT auto-confirms; 0 < c < CONFIDENT shows the chip but requires a
-  // tap (and may offer the LLM); 0 means "no grammar match" (action is null).
+  // 0..1. >= CONFIDENT auto-confirms on the chip; 0 < c < CONFIDENT shows the chip but
+  // requires a tap (and may offer the LLM when online); 0 means "no grammar match".
   confidence: number
   transcript: string
   extra?: VoiceExtra
@@ -38,11 +59,6 @@ function norm(raw: string): string {
   return ` ${raw.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()} `
 }
 
-const WORD_NUM: Record<string, number> = {
-  one: 1, two: 2, three: 3, '1': 1, '2': 2, '3': 3,
-}
-
-// Pull a jersey number out of "foul on 23" / "on number twenty three" / "on twenty three".
 const TEENS: Record<string, number> = {
   ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
   sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
@@ -54,118 +70,243 @@ const ONES: Record<string, number> = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
 }
 
-function jerseyFrom(t: string): string | undefined {
-  // Digits first ("on 23", "number 00").
-  const digits = t.match(/\b(?:on|number|player|guard)\s+(\d{1,2})\b/)
-  if (digits) return String(Number(digits[1]))
-  // Spelled numbers after on/number ("on twenty three", "on seven", "number fifteen").
-  const m = t.match(/\b(?:on|number|player|guard)\s+([a-z]+(?:\s+[a-z]+)?)/)
-  if (!m) return undefined
-  const words = m[1].split(' ')
+// Spelled 0-99 -> number, else null. Handles "twenty three", "fifteen", "seven".
+function spelledNumber(words: string[]): number | null {
   if (words.length === 1) {
     const w = words[0]
-    if (w in TEENS) return String(TEENS[w])
-    if (w in TENS) return String(TENS[w])
-    if (w in ONES) return String(ONES[w])
-  } else {
+    if (w in TEENS) return TEENS[w]
+    if (w in TENS) return TENS[w]
+    if (w in ONES) return ONES[w]
+    return null
+  }
+  if (words.length === 2) {
     const [a, b] = words
-    if (a in TENS && b in ONES) return String(TENS[a] + ONES[b])
+    if (a in TENS && b in ONES) return TENS[a] + ONES[b]
+  }
+  return null
+}
+
+// Pull a jersey tied to a cue word ("foul on 23", "assisted by 5", "number 4", "steal by seven").
+function jerseyAfter(t: string, cues: string): string | undefined {
+  const digits = new RegExp(`\\b(?:${cues})\\s+(\\d{1,2})\\b`).exec(t)
+  if (digits) return String(Number(digits[1]))
+  const spelled = new RegExp(`\\b(?:${cues})\\s+([a-z]+(?:\\s+[a-z]+)?)`).exec(t)
+  if (spelled) {
+    const n = spelledNumber(spelled[1].split(' '))
+    if (n !== null) return String(n)
+  }
+  return undefined
+}
+
+// Credit / target cues that OWN the number right after them ("assisted by 5", "steal by 7",
+// "foul on 12") — those belong to assist_jersey / steal_jersey / player, not the shooter.
+const CREDIT_CUE = new Set([
+  'on', 'by', 'assisted', 'assist', 'steal', 'stole', 'stolen',
+  'block', 'blocked', 'rejected', 'dime', 'feed', 'from',
+])
+
+// The primary jersey (shooter / ball handler / rebounder): a leading number ("13 made
+// three"), one after a subject cue ("number 15"), or a trailing number that isn't owned
+// by a credit cue ("offensive rebound 23"). Points words (two/three) are NOT jerseys, so
+// a bare "made three" yields no jersey.
+function primaryJersey(t: string): string | undefined {
+  const lead = /^\s+(\d{1,2})\b/.exec(t)
+  if (lead) return String(Number(lead[1]))
+  const leadSpelled = /^\s+([a-z]+(?:\s+[a-z]+)?)/.exec(t)
+  if (leadSpelled) {
+    const first = leadSpelled[1].split(' ')
+    // Only treat a leading spelled number as a jersey when it's 10+ or a clear 2-word
+    // number (coaches say "thirteen", "twenty three"); a lone "two"/"three" is points.
+    const n = spelledNumber(first.length >= 2 ? first.slice(0, 2) : first.slice(0, 1))
+    if (n !== null && (n >= 10 || first.length === 2)) return String(n)
+  }
+  const cued = jerseyAfter(t, 'number|player|guard')
+  if (cued) return cued
+  // Trailing fallback: the first standalone number whose preceding word isn't a credit cue.
+  const toks = t.trim().split(' ')
+  for (let i = 0; i < toks.length; i++) {
+    if (/^\d{1,2}$/.test(toks[i]) && !(i > 0 && CREDIT_CUE.has(toks[i - 1]))) {
+      return String(Number(toks[i]))
+    }
   }
   return undefined
 }
 
 function foulTeam(t: string): Team | undefined {
   if (/\b(on us|we fouled|our foul|on our)\b/.test(t)) return 'us'
-  if (/\b(on them|they fouled|their foul|on their|on the|defensive foul on)\b/.test(t)) return 'them'
+  if (/\b(on them|they fouled|their foul|on their|defensive foul on)\b/.test(t)) return 'them'
   return undefined
 }
 
 function openness(t: string): VoiceExtra['shot_contested'] | undefined {
-  if (/\b(heavily contested|heavy contest|well contested|heavily guarded)\b/.test(t)) return 'heavily_contested'
-  if (/\b(contested|covered|guarded|hand in his face|tight)\b/.test(t)) return 'contested'
-  if (/\b(wide open|open)\b/.test(t)) return 'open'
+  if (/\b(heavily contested|heavy contest|well contested|heavily guarded|hand in his face)\b/.test(t)) return 'heavily_contested'
+  if (/\b(contested|covered|guarded|tight|challenged)\b/.test(t)) return 'contested'
+  if (/\b(wide open|open look|open)\b/.test(t)) return 'open'
   return undefined
 }
 
+const SPOTS: Array<[RegExp, ShotSpot]> = [
+  [/\b(left wing)\b/, 'left_wing'],
+  [/\b(right wing)\b/, 'right_wing'],
+  [/\b(left corner)\b/, 'left_corner'],
+  [/\b(right corner)\b/, 'right_corner'],
+  [/\b(left elbow)\b/, 'left_elbow'],
+  [/\b(right elbow)\b/, 'right_elbow'],
+  [/\b(left block)\b/, 'left_block'],
+  [/\b(right block)\b/, 'right_block'],
+  [/\b(top of the key|top key|top)\b/, 'top'],
+  [/\b(nail)\b/, 'nail'],
+  [/\b(free throw line|foul line|elbow)\b/, 'free_throw_line'],
+  [/\b(paint|lane|post)\b/, 'paint'],
+]
+function spot(t: string): ShotSpot | undefined {
+  for (const [re, s] of SPOTS) if (re.test(t)) return s
+  return undefined
+}
+
+function inboundSide(t: string): VoiceExtra['inbound_side'] | undefined {
+  if (!/\b(inbound|blob|slob|baseline out|sideline out|out of bounds)\b/.test(t) && !/\binbound(ing)?\b/.test(t)) {
+    // Only read a bare left/right as a side when an inbound context is present.
+    if (!/\b(inbound|blob|slob)\b/.test(t)) return undefined
+  }
+  if (/\b(baseline|under the basket|blob)\b/.test(t)) return 'baseline'
+  if (/\bleft\b/.test(t)) return 'left'
+  if (/\bright\b/.test(t)) return 'right'
+  return undefined
+}
+
+function turnoverType(t: string): TurnoverType {
+  if (/\bbad pass|threw it away|errant pass\b/.test(t)) return 'bad_pass'
+  if (/\btravel|traveling|walked\b/.test(t)) return 'travel'
+  if (/\bdouble dribble\b/.test(t)) return 'double_dribble'
+  if (/\bout of bounds|stepped out|off the leg|off his foot\b/.test(t)) return 'out_of_bounds'
+  if (/\bshot clock\b/.test(t)) return 'shot_clock'
+  if (/\b(three seconds|3 seconds|five seconds|backcourt|ten seconds)\b/.test(t)) return 'three_seconds'
+  if (/\b(offensive foul|charge|charging|player control|team control|push off)\b/.test(t)) return 'offensive_foul'
+  if (/\b(lost ball|lost it|fumbled|dribbled off)\b/.test(t)) return 'lost_ball'
+  if (/\b(steal|stolen|stole it|picked off|took it)\b/.test(t)) return 'steal'
+  return 'other'
+}
+
 /**
- * Parse one spoken utterance into an Action + confidence. Returns action:null,
- * confidence:0 when nothing matches (the caller keeps the mic open / shows nothing).
- * Rules are ordered most-specific first so "shooting foul" beats "foul" and
- * "made three" beats a bare "three".
+ * Parse one spoken utterance into an Action + optional row metadata + confidence.
+ * Returns action:null, confidence:0 when nothing matches. Rules are ordered most-
+ * specific first so "shooting foul" beats "foul" and "made three" beats a bare "three".
  */
 export function parseVoice(transcript: string): VoiceParse {
   const t = norm(transcript)
-  const out = (action: Action | null, confidence: number, extra?: VoiceExtra, note?: string): VoiceParse =>
-    ({ action, confidence, transcript: transcript.trim(), ...(extra ? { extra } : {}), ...(note ? { note } : {}) })
+  if (!t.trim()) return ({ action: null, confidence: 0, transcript: transcript.trim() })
 
-  if (!t.trim()) return out(null, 0)
+  // Collect modifiers that can ride along with whatever the main action turns out to be.
+  const contested = openness(t)
+  const spotVal = spot(t)
+  const inbound = inboundSide(t)
+  const fast = /\b(fast break|in transition|transition|run out|point the break)\b/.test(t) || undefined
+  const jersey = primaryJersey(t)
+  const assist = jerseyAfter(t, 'assist|assisted by|dime from|feed from') || (/\bassist|assisted|dime\b/.test(t) ? '' : undefined)
+  const steal = jerseyAfter(t, 'steal by|stolen by|stole by|steal')
+  const block = jerseyAfter(t, 'block by|blocked by|block')
+
+  const baseExtra: VoiceExtra = {}
+  if (contested) baseExtra.shot_contested = contested
+  if (spotVal) baseExtra.spot = spotVal
+  if (inbound) baseExtra.inbound_side = inbound
+  if (fast) baseExtra.fast_break = true
+
+  const out = (action: Action | null, confidence: number, extra: VoiceExtra = {}, note?: string): VoiceParse => {
+    const merged: VoiceExtra = { ...baseExtra, ...extra }
+    return {
+      action,
+      confidence,
+      transcript: transcript.trim(),
+      ...(Object.keys(merged).length ? { extra: merged } : {}),
+      ...(note ? { note } : {}),
+    }
+  }
 
   // End of period.
-  if (/\b(end (quarter|period|half)|end of (the )?(quarter|period|half)|period over|quarter over)\b/.test(t)) {
+  if (/\b(end (quarter|period|half)|end of (the )?(quarter|period|half)|period over|quarter over|that is the half)\b/.test(t)) {
     return out({ kind: 'endPeriod' }, 0.95)
   }
 
-  // Opening / OT tip and held balls.
+  // Opening / OT tip and held balls (them first so "they won the tip" isn't read as us).
   if (/\b(they won the tip|their tip|they got the tip|they tipped|them to start)\b/.test(t)) return out({ kind: 'tip', possession: 'them' }, 0.9)
   if (/\b(we won the tip|our tip|we got the tip|we tipped|our ball to start)\b/.test(t)) return out({ kind: 'tip', possession: 'us' }, 0.9)
   if (/\b(jump ball|held ball|tie up|tied up|tie ball|jump)\b/.test(t)) return out({ kind: 'held' }, 0.88)
 
-  // Free throws (check before generic "made"/"miss" so "free throw good" isn't a field goal).
+  // Free throws (before generic made/miss so "free throw good" isn't a field goal).
   if (/\b(free throw|foul shot|ft|from the line|at the line|charity stripe)\b/.test(t)) {
-    if (/\b(good|made|make|makes|in|cash|bucket|yes)\b/.test(t)) return out({ kind: 'ft', made: true }, 0.9)
-    if (/\b(miss|missed|no good|short|off|rim out|front rim|no)\b/.test(t)) return out({ kind: 'ft', made: false }, 0.9)
-    return out({ kind: 'ft', made: true }, 0.55, undefined, 'Free throw: made or missed?')
+    if (/\b(good|made|make|makes|in|cash|bucket|yes|knocked it down)\b/.test(t)) return out({ kind: 'ft', made: true }, 0.9, jersey ? { jersey } : {})
+    if (/\b(miss|missed|no good|short|off|rim out|front rim|no|bricked)\b/.test(t)) return out({ kind: 'ft', made: false }, 0.9, jersey ? { jersey } : {})
+    return out({ kind: 'ft', made: true }, 0.55, jersey ? { jersey } : {}, 'Free throw: made or missed?')
   }
 
-  // Fouls (before "turnover" so "offensive foul" is a foul, not a generic turnover).
-  if (/\b(foul|fouled|fouls|charge|charging|and one|and 1)\b/.test(t)) {
+  // Fouls (before turnover so "offensive foul" and "charge" read as a player-control foul).
+  if (/\b(foul|fouled|fouls|and one|and 1)\b/.test(t) || (/\bcharge|charging\b/.test(t) && !/\bturnover\b/.test(t))) {
     let foulType: FoulType = 'common'
     let madeBasket = false
     let shotValue: 2 | 3 | undefined
-    if (/\b(and one|and 1)\b/.test(t)) { foulType = 'shooting'; madeBasket = true; shotValue = /\bthree|from three|3\b/.test(t) ? 3 : 2 }
-    else if (/\bshooting foul|foul on the shot|foul on the shooter\b/.test(t)) { foulType = 'shooting'; shotValue = /\bthree|from three|3 point|3pt\b/.test(t) ? 3 : 2 }
-    else if (/\btechnical|tech foul|t foul\b/.test(t)) foulType = 'technical'
+    if (/\b(and one|and 1)\b/.test(t)) { foulType = 'shooting'; madeBasket = true; shotValue = /\b(three|from three|3)\b/.test(t) ? 3 : 2 }
+    else if (/\bshooting foul|foul on the shot|foul on the shooter|shot and the foul\b/.test(t)) { foulType = 'shooting'; shotValue = /\b(three|from three|3 point|3pt)\b/.test(t) ? 3 : 2 }
+    else if (/\b(technical|tech foul|t foul)\b/.test(t)) foulType = 'technical'
     else if (/\b(intentional|flagrant)\b/.test(t)) foulType = 'intentional'
     else if (/\b(offensive foul|charge|charging|player control|team control|push off)\b/.test(t)) foulType = 'player_control'
-    const player = jerseyFrom(t)
+    const player = jerseyAfter(t, 'on|number|player|guard') || (foulType === 'player_control' ? jersey : undefined)
     const on = foulTeam(t)
-    // A foul with a jersey or an explicit team reads cleanly; a bare "foul" is ambiguous
-    // (who, what kind) so it drops below the auto-confirm line and asks for a tap.
     let conf = 0.68
     if (player) conf += 0.12
     if (on) conf += 0.08
     if (foulType !== 'common') conf += 0.05
     const action: Action = { kind: 'foul', foulType, ...(on ? { on } : {}), ...(shotValue ? { shotValue } : {}), ...(madeBasket ? { madeBasket } : {}), ...(player ? { player } : {}) }
-    return out(action, Math.min(conf, 0.92))
+    // The leading jersey on a shooting/and-1 call is the shooter who was fouled; keep it
+    // as row metadata (distinct from `player`, the committing player on "foul on 23").
+    return out(action, Math.min(conf, 0.92), jersey && jersey !== player ? { jersey } : {})
+  }
+
+  // Block -> the shot was blocked: a missed FG by the offense (rebound pending follows).
+  if (/\b(block|blocked|rejected|swatted|got all ball)\b/.test(t) && !/\b(out of bounds)\b/.test(t)) {
+    return out({ kind: 'missed' }, 0.82, { ...(block ? { block_jersey: block } : {}), ...(jersey ? { jersey } : {}) })
+  }
+
+  // Steal -> a forced turnover by the team in possession; credit the defender.
+  if (/\b(steal|stolen|stole it|picked off|took it away)\b/.test(t)) {
+    return out({ kind: 'turnover' }, 0.82, { turnover_type: 'steal', ...(steal ? { steal_jersey: steal } : {}) })
   }
 
   // Rebounds.
-  if (/\b(offensive rebound|off rebound|o board|o rebound|crashed the glass|put back)\b/.test(t)) return out({ kind: 'reb', off: true }, 0.86)
-  if (/\b(defensive rebound|def rebound|d board|d rebound|board|boarded)\b/.test(t)) return out({ kind: 'reb', off: false }, 0.84)
-  if (/\brebound\b/.test(t)) return out({ kind: 'reb', off: false }, 0.6, undefined, 'Rebound: offensive or defensive?')
+  if (/\b(offensive rebound|off rebound|o board|o rebound|crashed the glass|put back|second chance)\b/.test(t)) return out({ kind: 'reb', off: true }, 0.86, jersey ? { jersey } : {})
+  if (/\b(defensive rebound|def rebound|d board|d rebound|boarded|cleared the glass)\b/.test(t)) return out({ kind: 'reb', off: false }, 0.85, jersey ? { jersey } : {})
+  if (/\brebound\b/.test(t)) return out({ kind: 'reb', off: false }, 0.6, jersey ? { jersey } : {}, 'Rebound: offensive or defensive?')
 
-  // Turnovers.
-  if (/\b(turnover|turn over|travel|traveling|bad pass|double dribble|lost ball|lost it|stolen|steal|out of bounds|three seconds|shot clock|offensive foul)\b/.test(t)) {
-    return out({ kind: 'turnover' }, 0.8)
+  // Turnovers (by type).
+  if (/\b(turnover|turn over|travel|traveling|bad pass|double dribble|lost ball|lost it|out of bounds|three seconds|shot clock|offensive foul|threw it away|backcourt)\b/.test(t)) {
+    return out({ kind: 'turnover' }, 0.8, { turnover_type: turnoverType(t), ...(jersey ? { jersey } : {}) })
   }
 
-  // Made / missed field goals (openness rides along as row metadata).
-  const contested = openness(t)
-  const extra = contested ? { shot_contested: contested } : undefined
-  const isThree = /\b(three|triple|from three|for three|3 point|3pt|trey|downtown)\b/.test(t)
-  if (/\b(miss|missed|no good|brick|air ball|airball|off the rim|short|rimmed out|in and out)\b/.test(t)) {
-    return out({ kind: 'missed' }, 0.85, extra)
+  // Made / missed field goals. Openness + spot + fast-break ride along via baseExtra.
+  const isThree = /\b(three|triple|from three|for three|3 point|3pt|trey|downtown|from deep)\b/.test(t)
+  const shotExtra: VoiceExtra = {
+    ...(jersey ? { jersey } : {}),
+    ...(assist !== undefined && assist !== '' ? { assist_jersey: assist } : {}),
   }
-  if (/\b(made|make|makes|bucket|basket|score|scored|and one made|layup|lay up|dunk|jam|cash|knocked it down|splash|good)\b/.test(t) || isThree) {
+  if (/\b(miss|missed|no good|brick|air ball|airball|off the rim|short|rimmed out|in and out|front rim|off the back)\b/.test(t)) {
+    return out({ kind: 'missed' }, 0.85, shotExtra)
+  }
+  if (/\b(made|make|makes|bucket|basket|score|scored|layup|lay up|dunk|jam|cash|knocked it down|splash|good|and one made|finger roll|floater|put it in|buried it)\b/.test(t)) {
     const pts: 2 | 3 = isThree ? 3 : 2
-    return out({ kind: 'made', pts }, 0.85, extra)
+    return out({ kind: 'made', pts }, 0.85, shotExtra)
   }
 
-  // A plain number with nothing else ("two", "three") most likely means a made shot.
+  // Bare points word ("two", "three") — most likely a made shot, but confirm the points.
   const bare = t.trim()
-  if (bare in WORD_NUM && (WORD_NUM[bare] === 2 || WORD_NUM[bare] === 3)) {
-    return out({ kind: 'made', pts: WORD_NUM[bare] as 2 | 3 }, 0.7, extra, 'Made shot — confirm the points')
+  if (bare === 'two' || bare === '2' || bare === 'three' || bare === '3') {
+    const pts: 2 | 3 = (bare === 'three' || bare === '3') ? 3 : 2
+    return out({ kind: 'made', pts }, 0.7, {}, 'Made shot — confirm the points')
+  }
+  // A bare roster number alone ("thirteen", "23") — we don't know the play yet.
+  if (/^\d{1,2}$/.test(bare) || spelledNumber(bare.split(' ')) !== null) {
+    return out(null, 0, {}, 'Heard a number only — say the play (e.g. "13 made two")')
   }
 
-  return out(null, 0, undefined, 'Not understood — tap the play or try again')
+  return out(null, 0, {}, 'Not understood — tap the play or try again')
 }

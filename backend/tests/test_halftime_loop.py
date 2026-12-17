@@ -112,7 +112,59 @@ def test_special_situations_bucketed_by_area():
     ss = hl.build_special_situations(plays)
     assert ss["offense"] == {"BLOB": 2, "SLOB": 1, "ATO": 1}, ss
     assert ss["defense"]["SLOB"] == 1 and ss["defense"]["BLOB"] == 0, ss
+    assert ss["sides_captured"] is False, "no voice -> inbound side still a gap"
     print("  special situations: sideline never lands in the baseline count ✓")
+
+
+# ── Phase 2 voice capture: the three named data gaps CLOSE when voice captured them ──
+def test_voice_shot_openness_reaches_shot_quality_and_closes_the_gap():
+    plays = [
+        P(side="offense", shot_zone="corner3_left", shot_contested="open", shot_spot="left_corner"),
+        P(side="offense", shot_zone="mid_center", shot_contested="contested"),
+        P(side="offense", shot_zone="paint", shot_contested="heavily_contested"),
+    ]
+    sq = hl.grade_shot_quality(plays)
+    assert sq["openness_captured"] is True
+    assert sq["openness"] == {"open": 1, "contested": 1, "heavily_contested": 1}
+    assert sq["contested_rate_pct"] == 66.7  # 2 of 3 contested
+    assert sq["by_spot"]["left_corner"] == 1
+    sheet = hl.build_halftime_sheet(None, plays)
+    assert not any("openness" in g.lower() for g in sheet["data_gaps"]), \
+        "openness gap must close once voice captured it"
+    print("  voice: shot openness/spot reaches the sheet and closes the gap ✓")
+
+
+def test_voice_inbound_side_reaches_special_situations_and_closes_the_gap():
+    plays = [
+        P(side="offense", ball_entry="BLOB", inbound_side="baseline"),
+        P(side="offense", ball_entry="SLOB", inbound_side="left"),
+        P(side="offense", ball_entry="SLOB", inbound_side="right"),
+    ]
+    ss = hl.build_special_situations(plays)
+    assert ss["sides_captured"] is True
+    assert ss["inbound_side"] == {"left": 1, "right": 1, "baseline": 1}
+    sheet = hl.build_halftime_sheet(None, plays)
+    assert not any("inbound side" in g.lower() for g in sheet["data_gaps"]), \
+        "inbound-side gap must close once voice captured it"
+    print("  voice: inbound SIDE reaches special situations and closes the gap ✓")
+
+
+def test_voice_per_player_fouls_reach_the_sheet_and_close_the_gap():
+    # Our fouls (committed on defense) carry the committing player via fouled_by_jersey,
+    # which voice attribution now populates.
+    plays = [
+        P(side="defense", fouled_by_jersey="23"),
+        P(side="defense", fouled_by_jersey="23"),
+        P(side="defense", fouled_by_jersey="5"),
+    ]
+    fouls = hl.build_fouls(hl._off_plays(plays), hl._def_plays(plays))
+    assert fouls["our_player_fouls_captured"] is True
+    counts = {f["jersey"]: f["fouls"] for f in fouls["our_player_fouls"]}
+    assert counts == {"23": 2, "5": 1}
+    sheet = hl.build_halftime_sheet(None, plays)
+    assert not any("per-player foul" in g.lower() for g in sheet["data_gaps"]), \
+        "per-player foul gap must close once voice captured it"
+    print("  voice: per-player foul counts reach the sheet and close the gap ✓")
 
 
 # ── pace ─────────────────────────────────────────────────────────────────────

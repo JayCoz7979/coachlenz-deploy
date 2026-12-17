@@ -107,6 +107,15 @@ _EXTRA_KEYS = (
     "defensive_rebound",
     # basketball special situations
     "special_situation", "set_play_name", "intended_outcome",
+    # basketball voice capture (Phase 2). Additive row metadata the voice parser produces;
+    # it never changes possession or points (that is poss_event's Action). shot_spot +
+    # shot_contested close the halftime-sheet shot openness/location gaps, inbound_side
+    # closes the BLOB/SLOB side gap, and the *_jersey credits enrich assist/steal/block.
+    # The voice_* fields carry per-play cost telemetry (voice plays / STT seconds / parse
+    # tokens / parse USD) summed by GET /live/{id}/voice-cost — advisory, never a gate.
+    "voice_logged", "voice_transcript", "voice_stt_seconds", "voice_parse_usd",
+    "voice_parse_tokens", "shot_spot", "shot_contested", "inbound_side", "fast_break",
+    "assist_jersey", "steal_jersey", "block_jersey",
     # basketball possession reducer event (Phase 1). Each basketball play carries the
     # LoggerEvent that produced it, so the client rebuilds the EXACT possession state by
     # replaying the play log on load — undo is server-authoritative and survives a reload
