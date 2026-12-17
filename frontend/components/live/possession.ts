@@ -11,11 +11,11 @@
 //    offensive rebound returns the ball to the shooter, a defensive rebound to the other
 //    team. For a normal miss the shooter already has the ball (off = stay, def = flip);
 //    for an and-1 miss the shooter is the scoring team, so off correctly returns it.
-//  - Bonus / free-throw-trip rules are LEVEL-AWARE, keyed off game format:
-//      quarters_4 (NFHS high school, default): team fouls reset each quarter; the bonus is
-//        TWO shots on the 5th team foul of the quarter; there is NO 1-and-1, ever.
-//      halves_2 (NCAA men): team fouls reset each half; 1-and-1 on the 7th team foul,
-//        double bonus (two shots) on the 10th.
+//  - Bonus / free-throw-trip rules are STRUCTURE-AWARE, keyed off game format (never a level):
+//      quarters_4 (default): team fouls reset each quarter; the bonus is TWO shots on the
+//        5th team foul of the quarter; there is NO 1-and-1, ever.
+//      halves_2: team fouls reset each half; 1-and-1 on the 7th team foul, double bonus
+//        (two shots) on the 10th.
 //  - Free throws are logged ONE AT A TIME. Possession flips only on the FINAL made free
 //    throw of a trip; a missed final attempt (including a missed 1-and-1 front end) opens a
 //    rebound. Technical free throws are dead-ball: no rebound on a miss, no flip on a make,
@@ -122,7 +122,7 @@ function bonusTrip(format: GameFormat, teamFoulsAfter: number, shooter: Team): F
     if (teamFoulsAfter >= 5) return { shooter, attempts: 2, taken: 0, oneAndOne: false, andOne: false, deadBall: false, possessionAfter: null }
     return null
   }
-  // halves_2 (NCAA men): 1-and-1 on the 7th-9th, double bonus on the 10th.
+  // halves_2: 1-and-1 on the 7th-9th team foul, double bonus (two shots) on the 10th.
   if (teamFoulsAfter >= 10) return { shooter, attempts: 2, taken: 0, oneAndOne: false, andOne: false, deadBall: false, possessionAfter: null }
   if (teamFoulsAfter >= 7) return { shooter, attempts: 2, taken: 0, oneAndOne: true, andOne: false, deadBall: false, possessionAfter: null }
   return null

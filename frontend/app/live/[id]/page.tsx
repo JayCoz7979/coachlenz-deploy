@@ -119,15 +119,17 @@ const formatClockInput = (raw?: string): string => {
   const ss = Number(d.slice(-2)) > 59 ? '59' : d.slice(-2)
   return `${d.slice(0, d.length - 2)}:${ss}`
 }
-// Phase 1 default is NFHS 4-quarter basketball; college men's 2-half is the only other
-// level with its own bonus rules today. A full in-app format selector lands in Phase 4.
+// Default is the 4-quarter format; the 2-half format is the only other structure with its
+// own bonus rules today. A full in-app format selector lands in Phase 4. (The legacy
+// 'college_men' league_format value still maps to halves_2 for games created before the
+// structure-based values existed.)
 const pickBbFormat = (cfg?: { league_format?: string } | null): GameFormat =>
   (cfg?.league_format === 'halves_2' || cfg?.league_format === 'college_men') ? 'halves_2' : 'quarters_4'
 
 // The live possession state is DERIVED from the play log (stateFromPlays), not an in-memory
 // timeline, so a reload or a load-effect re-seed can never lose undo history. On load we only
 // need the game FORMAT (quarters_4 / halves_2); a stored snapshot's format wins over the
-// setup default so a resumed game keeps the level it was created with.
+// setup default so a resumed game keeps the format it was created with.
 function readFormat(cfg: { league_format?: string } | null, snapshot: { format?: string } | null | undefined): GameFormat {
   if (snapshot?.format === 'halves_2' || snapshot?.format === 'quarters_4') return snapshot.format
   return pickBbFormat(cfg)
