@@ -124,6 +124,13 @@ _EXTRA_KEYS = (
     "poss_event",
     # logging metadata
     "penalty_type", "penalty_on", "penalty_jersey", "is_quick_log", "client_uid",
+    # two-person confirmation mode (Phase 2, PR B). Additive per-play collab metadata.
+    # confirm_status is one of confirmed / flagged / unconfirmed (absent == unconfirmed);
+    # a confirmer on a second device sets it via POST /live/play/{id}/confirm. confirm_note
+    # carries a flag reason, confirmed_by names who acted. logged_by / logged_by_role record
+    # which device (and SPLIT side) produced the play so the merged log is attributable.
+    # None of these change possession or points — they ride alongside poss_event untouched.
+    "confirm_status", "confirm_note", "confirmed_by", "logged_by", "logged_by_role",
 )
 
 
