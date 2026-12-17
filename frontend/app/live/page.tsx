@@ -15,7 +15,7 @@ import {
 } from '@/components/live/fields'
 import LiveTrackerPaywall from '@/components/live/Paywall'
 import { paywallFromError } from '@/components/live/logic'
-import { Zap, Loader2, ChevronRight } from 'lucide-react'
+import { Zap, Loader2, ChevronRight, Headphones } from 'lucide-react'
 
 const LIVE_SPORTS: Sport[] = ['football', 'flag_football', 'basketball']
 
@@ -327,6 +327,14 @@ export default function LiveSetupPage() {
               quarter (no 1-and-1); college men shoot a 1-and-1 on the 7th and a double bonus on
               the 10th, per half.
             </p>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 10, padding: '10px 12px', marginTop: 14 }}>
+              <Headphones size={16} style={{ color: 'var(--gold)', flexShrink: 0, marginTop: 1 }} />
+              <p style={{ color: 'var(--text2)', fontSize: 12, margin: 0, lineHeight: 1.5 }}>
+                <b>Tracking by voice?</b> Gyms are loud — wear <b>earbuds or a noise-canceling headset</b> with
+                a mic so the tracker hears you over the crowd. Speak in short bursts; the confirmation
+                chip lets you catch a misheard number before it logs. Voice is optional — tapping always works.
+              </p>
+            </div>
           </div>
         )}
 

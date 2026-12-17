@@ -28,8 +28,10 @@ import {
   type PossessionState, type GameFormat, type LoggerEvent,
   applyEvent, stateFromPlays, playsHaveEvents,
 } from '@/components/live/possession'
-import { plan, type Action } from '@/components/live/possessionRows'
+import { plan, type Action, type Plan } from '@/components/live/possessionRows'
 import PossessionScreen from '@/components/live/PossessionScreen'
+import VoiceCapture, { type VoiceLog } from '@/components/live/VoiceCapture'
+import type { VoiceExtra } from '@/components/live/voiceGrammar'
 import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown } from 'lucide-react'
 
 type Cur = Record<string, any>
@@ -38,6 +40,41 @@ type Config = {
   sport: string; team_name?: string; terminology_system?: string; custom_routes?: string[]
   league_format?: string; our_roster?: { jersey: string; name?: string }[]
   opponent_roster?: { jersey: string; name?: string }[]
+}
+
+// A voice play reuses the SAME logEvent path as a tap. This maps its additive metadata
+// (openness, spot, inbound side, fast break, assist/steal/block credits, cost telemetry)
+// onto the play row, and the spoken roster number onto whichever shooter/foul field the
+// report + halftime sheet already read — so voice data is never silently dropped.
+function voiceRowFor(action: Action, p: Plan, state: PossessionState, voice: VoiceLog): Record<string, any> {
+  const e: VoiceExtra = voice.extra || {}
+  const row: Record<string, any> = {
+    voice_logged: true,
+    voice_transcript: voice.transcript || undefined,
+    voice_stt_seconds: voice.stt_seconds || undefined,
+    voice_parse_usd: voice.parse_usd || undefined,
+    voice_parse_tokens: voice.parse_tokens || undefined,
+  }
+  if (e.spot) row.shot_spot = e.spot
+  if (e.shot_contested) row.shot_contested = e.shot_contested
+  if (e.inbound_side) row.inbound_side = e.inbound_side
+  if (e.fast_break) row.fast_break = true
+  if (e.assist_jersey) row.assist_jersey = e.assist_jersey
+  if (e.steal_jersey) row.steal_jersey = e.steal_jersey
+  if (e.block_jersey) row.block_jersey = e.block_jersey
+  if (e.turnover_type) row.turnover_type = e.turnover_type
+  // The spoken shooter number -> the existing shooter field for whichever team shot.
+  if (e.jersey && (action.kind === 'made' || action.kind === 'missed' || action.kind === 'ft')) {
+    row[state.possession === 'them' ? 'opp_shooter' : 'shooter_jersey'] = e.jersey
+  }
+  // Our-player foul attribution (foul-trouble counts on the halftime sheet): the
+  // committing player on a foul charged to US.
+  if (action.kind === 'foul') {
+    const on = (p.event as any).on
+    const committing = action.player || e.jersey
+    if (on === 'us' && committing) row.fouled_by_jersey = committing
+  }
+  return row
 }
 
 const lbl: CSSProperties = { fontSize: 11, color: 'var(--text3)', fontWeight: 700, letterSpacing: '0.05em', marginBottom: 6, display: 'block', textTransform: 'uppercase' }
@@ -128,6 +165,13 @@ export default function LoggerPage() {
   // and the last server snapshot (a fallback for legacy games whose plays predate the reducer).
   const [fmt, setFmt] = useState<GameFormat>('quarters_4')
   const [snapshotState, setSnapshotState] = useState<PossessionState | null>(null)
+  // Phase 2 set tagging: the current offensive + defensive set, sticky across possessions
+  // until the coach calls a new one. Every basketball play (tap or voice) carries them, so
+  // defensive reads stop falling into results-based labeling once a set has been called.
+  const [curOffSet, setCurOffSet] = useState('')
+  const [curDefSet, setCurDefSet] = useState('')
+  // The team's own offensive set names, added by the coach; they join the voice grammar.
+  const [customOffSets, setCustomOffSets] = useState<string[]>([])
 
   const playsRef = useRef<Play[]>([])
   const syncing = useRef(false)
@@ -356,9 +400,12 @@ export default function LoggerPage() {
     }).catch(() => {})
   }, [sessionId])
 
-  // One tap: plan the event, put any points on the board, log ONE play in the existing BB
-  // vocabulary, advance the possession timeline, and persist the new snapshot.
-  const logEvent = useCallback((action: Action) => {
+  // One tap (or one voice play): plan the event, put any points on the board, log ONE play
+  // in the existing BB vocabulary, advance the possession timeline, persist the snapshot.
+  // A voice play takes the SAME path (one source of truth for possession + points); it just
+  // merges its additive metadata (openness, spot, inbound side, credits) + cost telemetry
+  // onto the play row and maps the spoken jersey onto the right shooter/foul field.
+  const logEvent = useCallback((action: Action, voice?: VoiceLog) => {
     if (!config || locked !== null) return
     const state = possState
     const p = plan(state, action)
@@ -366,8 +413,20 @@ export default function LoggerPage() {
     if (next === state) return            // not allowed right now: log nothing (never desyncs)
     const [nextUs, nextThem] = applyScore(scoreUs, scoreThem, p.points)
     if (p.points.us || p.points.them) { setScoreUs(nextUs); setScoreThem(nextThem) }
+    // Sets: a spoken set on this utterance wins and becomes sticky; otherwise the sticky
+    // set carries. set_play_name = our offensive set, defensive_set = the called defense
+    // (what the halftime loop reads to leave results-based labeling behind).
+    const spokenOff = voice?.extra?.off_set
+    const spokenDef = voice?.extra?.def_set
+    if (spokenOff && spokenOff !== curOffSet) setCurOffSet(spokenOff)
+    if (spokenDef && spokenDef !== curDefSet) setCurDefSet(spokenDef)
+    const offS = spokenOff || curOffSet
+    const defS = spokenDef || curDefSet
     const play: Play = {
       ...p.row,
+      ...(voice ? voiceRowFor(action, p, state, voice) : {}),
+      ...(offS ? { set_play_name: offS } : {}),
+      ...(defS ? { defensive_set: defS } : {}),
       play_number: plays.length + 1,
       time_clock: clock || undefined,
       time_seconds: mmssToSec(clock) ?? undefined,
@@ -384,7 +443,37 @@ export default function LoggerPage() {
     setTimeout(() => setOk(''), 1200)
     setTimeout(() => sync(), 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, locked, possState, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot])
+  }, [config, locked, possState, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot, curOffSet, curDefSet])
+
+  // A set-only voice utterance ("ran Horns", "they're in a 2-3") logs no play; it just
+  // updates the sticky set that every following play carries. Never blocks entry.
+  const applySetTag = useCallback((off?: string, def?: string) => {
+    if (off) setCurOffSet(off)
+    if (def) setCurDefSet(def)
+    const parts = [off ? `set ${off}` : '', def ? `def ${def}` : ''].filter(Boolean)
+    setOk(parts.length ? `tagged · ${parts.join(' · ')}` : 'set tagged')
+    setTimeout(() => setOk(''), 1600)
+  }, [])
+
+  // The team's offensive set names persist per session so the voice grammar keeps knowing
+  // them across reloads. Seeds (motion/Horns/flex/...) live in the grammar; this is extras.
+  const setsKey = `coachlenz_off_sets_${sessionId}`
+  useEffect(() => {
+    try { const raw = localStorage.getItem(setsKey); if (raw) setCustomOffSets(JSON.parse(raw)) } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId])
+  const addCustomSet = useCallback((name: string) => {
+    const n = name.trim().slice(0, 24)
+    if (!n) return
+    setCustomOffSets(prev => {
+      if (prev.some(x => x.toLowerCase() === n.toLowerCase())) return prev
+      const next = [...prev, n]
+      try { localStorage.setItem(setsKey, JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+    setCurOffSet(n)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setsKey])
 
   // Undo reverses the last tap: pop the play (rolling the score back unless hand-edited),
   // step the timeline back to the EXACT prior state, and persist it.
@@ -524,6 +613,21 @@ export default function LoggerPage() {
               onAction={logEvent}
               onUndo={undoEvent}
               canUndo={plays.length > 0}
+            />
+            {/* Voice capture rides alongside the taps: a voice play goes through the SAME
+                logEvent path, so possession, points and reload-proof undo are identical. */}
+            <VoiceCapture
+              possession={possState.possession ?? 'us'}
+              roster={(config.our_roster || []).map(r => r.jersey)}
+              sessionId={sessionId}
+              online={online}
+              disabled={locked !== null}
+              offSets={customOffSets}
+              curOffSet={curOffSet}
+              curDefSet={curDefSet}
+              onConfirm={(action, voice) => logEvent(action, voice)}
+              onSetTag={applySetTag}
+              onAddSet={addCustomSet}
             />
           </>
         ) : (<>

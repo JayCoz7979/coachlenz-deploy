@@ -100,8 +100,19 @@ def grade_shot_quality(plays, *, allowed: bool = False) -> Dict[str, Any]:
     zone_key = "shot_zone_allowed" if allowed else "shot_zone"
     tiers = {"good": 0, "neutral": 0, "forced": 0}
     by_zone: Dict[str, int] = {}
+    # Phase 2 voice capture closes the openness gap: a voice play carries shot_contested
+    # (open / contested / heavily_contested) and shot_spot. We tally whatever voice gave
+    # us; when nothing did, openness_captured stays False and the caller keeps the gap line.
+    openness = {"open": 0, "contested": 0, "heavily_contested": 0}
+    by_spot: Dict[str, int] = {}
     for e in plays:
         x = _extra(e)
+        c = _rp(x.get("shot_contested"))
+        if c in openness:
+            openness[c] += 1
+        sp = x.get("shot_spot")
+        if sp:
+            by_spot[str(sp)] = by_spot.get(str(sp), 0) + 1
         z = x.get(zone_key)
         if not z:
             continue
@@ -115,6 +126,7 @@ def grade_shot_quality(plays, *, allowed: bool = False) -> Dict[str, Any]:
             tier = _bump(tier)
         tiers[tier] += 1
     attempts = sum(tiers.values())
+    openness_total = sum(openness.values())
     return {
         "attempts": attempts,
         "tiers": tiers,
@@ -122,6 +134,10 @@ def grade_shot_quality(plays, *, allowed: bool = False) -> Dict[str, Any]:
         "forced_rate_pct": _pct(tiers["forced"], attempts),
         "good_rate_pct": _pct(tiers["good"], attempts),
         "independent_of_result": True,
+        "openness": openness,
+        "openness_captured": openness_total > 0,
+        "contested_rate_pct": _pct(openness["contested"] + openness["heavily_contested"], openness_total),
+        "by_spot": by_spot,
     }
 
 
@@ -199,11 +215,24 @@ def build_special_situations(plays) -> Dict[str, Any]:
                 if token in entry or token in ss:
                     out[label] += 1
         return out
+    # Phase 2 voice capture closes the inbound-SIDE gap: a voice play about a BLOB/SLOB
+    # carries inbound_side (left / right / baseline). Tally whatever voice gave us; when
+    # nothing did, sides_captured stays False and the caller keeps the gap line.
+    sides = {"left": 0, "right": 0, "baseline": 0}
+    for e in plays:
+        s = _rp(_extra(e).get("inbound_side"))
+        if s in sides:
+            sides[s] += 1
+    sides_captured = sum(sides.values()) > 0
+    note = "By area only (BLOB=baseline, SLOB=sideline, ATO=after timeout)."
+    if not sides_captured:
+        note += " Inbound SIDE (left/right) is captured only when a play is logged by voice."
     return {
         "offense": tally(_off_plays(plays)),
         "defense": tally(_def_plays(plays)),
-        "note": "By area only (BLOB=baseline, SLOB=sideline, ATO=after timeout). "
-                "Inbound SIDE (left/right) is not captured by the logger.",
+        "inbound_side": sides,
+        "sides_captured": sides_captured,
+        "note": note,
     }
 
 
@@ -467,16 +496,26 @@ def build_halftime_sheet(scouting: Optional[Dict[str, Any]], plays,
     off, deff = _off_plays(plays), _def_plays(plays)
     plan_items = normalize_plan_items(scouting)
     buckets = build_buckets(plan_items, plays)
+    our_shots = grade_shot_quality(off)
+    their_shots = grade_shot_quality(deff, allowed=True)
+    special = build_special_situations(plays)
 
-    data_gaps = [
-        "Shot openness/contested is not captured by the logger; shot quality is graded on "
-        "zone and entry context only.",
-        "Inbound SIDE (left/right) is not captured; special situations are by area only.",
-    ]
+    # Phase 2 voice capture closes three of the named gaps WHEN a play was logged by voice;
+    # the gap line is kept only while that dimension is still empty, so the sheet never
+    # claims data it doesn't have and never hides data it does.
+    data_gaps = []
+    if not (our_shots["openness_captured"] or their_shots["openness_captured"]):
+        data_gaps.append(
+            "Shot openness/contested is captured only on plays logged by voice; untyped shot "
+            "quality is graded on zone and entry context only.")
+    if not special["sides_captured"]:
+        data_gaps.append(
+            "Inbound SIDE (left/right) is captured only on plays logged by voice; other "
+            "special situations are by area only.")
     fouls = build_fouls(off, deff)
     if not fouls["our_player_fouls_captured"]:
-        data_gaps.append("Per-player foul attribution is not captured by the Live Tracker; "
-                         "player foul-trouble counts are unavailable.")
+        data_gaps.append("Per-player foul attribution is captured only on plays logged by "
+                         "voice; player foul-trouble counts are otherwise unavailable.")
     pace = build_pace(off, deff)
     if not pace["ppp_theirs_measurable"]:
         data_gaps.append("Opponent points were not recorded on defensive possessions, so "
@@ -498,12 +537,12 @@ def build_halftime_sheet(scouting: Optional[Dict[str, Any]], plays,
         "watching": buckets["watching"],
         "results_based_defense": buckets["results_based_defense"],
         "shot_quality": {
-            "ours": grade_shot_quality(off),
-            "theirs_allowed": grade_shot_quality(deff, allowed=True),
+            "ours": our_shots,
+            "theirs_allowed": their_shots,
         },
         "pace": pace,
         "fouls": fouls,
-        "special_situations": build_special_situations(plays),
+        "special_situations": special,
         "late_game_file": build_late_game(plays),
         "data_gaps": data_gaps,
     }
