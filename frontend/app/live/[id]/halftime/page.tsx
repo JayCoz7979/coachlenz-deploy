@@ -18,7 +18,9 @@ import Link from 'next/link'
 import api from '@/lib/api'
 import LiveTrackerPaywall from '@/components/live/Paywall'
 import { paywallFromError } from '@/components/live/logic'
-import { Loader2, ArrowLeft, RefreshCw, TrendingUp, ShieldAlert, Target, Info, Mic } from 'lucide-react'
+import { loadPlays, loadCfg } from '@/components/live/offline'
+import { offlineHalftimeCard, type OfflineHalftimeCard } from '@/components/live/offlineHalftime'
+import { Loader2, ArrowLeft, RefreshCw, TrendingUp, ShieldAlert, Target, Info, Mic, WifiOff } from 'lucide-react'
 
 const card: CSSProperties = { background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, marginBottom: 12 }
 const lbl: CSSProperties = { fontSize: 11, color: 'var(--text3)', fontWeight: 700, letterSpacing: '0.05em', marginBottom: 8, display: 'block', textTransform: 'uppercase' }
@@ -65,6 +67,68 @@ function Bucket({ title, color, icon, lines, items, emptyNote }: {
   )
 }
 
+// Phase 3 item 5 — the deterministic on-device halftime card. Built only from the local
+// play log (offlineHalftimeCard); no report endpoint, no breakdown pipeline, no LLM phrasing,
+// and no voice-cost / tripwire line (those stay online-only and unchanged). The banner states
+// it is the on-device view and the count of unsynced plays it includes.
+function OfflineHalftime({ data, onRetry, refreshing }: { data: OfflineHalftimeCard; onRetry: () => void; refreshing: boolean }) {
+  const plays = (n: number) => `${n} unsynced ${n === 1 ? 'play' : 'plays'}`
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)', margin: 0 }}>Halftime — on-device</h1>
+        <button onClick={onRetry} disabled={refreshing} aria-label="Refresh"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 40, padding: '0 12px', borderRadius: 10, border: '1px solid var(--border2)', background: 'var(--bg3)', color: 'var(--text2)', fontWeight: 700, fontSize: 13, cursor: 'pointer', opacity: refreshing ? 0.6 : 1 }}>
+          {refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh
+        </button>
+      </div>
+
+      <div data-testid="offline-halftime-banner" style={{ ...card, border: '1px solid var(--gold)', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <WifiOff size={16} style={{ color: 'var(--gold)', flexShrink: 0, marginTop: 2 }} />
+        <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.5 }}>
+          <b style={{ color: 'var(--text)' }}>Offline — on-device view; includes {plays(data.unsynced)}.</b>
+          <div style={{ marginTop: 2 }}>The full plan comparison and phrasing sync when you reconnect.</div>
+        </div>
+      </div>
+
+      <div style={card}>
+        <span style={lbl}>Score</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Tile value={data.score.us} label="Us" />
+          <Tile value={data.score.them} label="Them" />
+          <Tile value={data.plays} label="Plays logged" />
+        </div>
+      </div>
+
+      <div style={card}>
+        <span style={lbl}>Possessions (first half)</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Tile value={data.possessions.ours} label="Ours" />
+          <Tile value={data.possessions.theirs} label="Theirs" />
+        </div>
+      </div>
+
+      <div style={card}>
+        <span style={lbl}>Turnovers</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Tile value={data.turnovers.total} label="Total" />
+          <Tile value={data.turnovers.live} label="Live-ball" />
+          <Tile value={data.turnovers.dead} label="Dead-ball" />
+        </div>
+      </div>
+
+      <div style={card}>
+        <span style={lbl}>Our shot looks (by contest tag, not makes)</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Tile value={data.shotQuality.good} label="Good looks" />
+          <Tile value={data.shotQuality.neutral} label="Neutral" />
+          <Tile value={data.shotQuality.forced} label="Forced" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function HalftimeLoopPage() {
   const sessionId = String(useParams().id)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -76,6 +140,9 @@ export default function HalftimeLoopPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [paywall, setPaywall] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Phase 3 item 5: the deterministic on-device card, shown only when the server loop can't
+  // be reached (offline). Cleared on any successful load so the real sheet always wins.
+  const [offline, setOffline] = useState<OfflineHalftimeCard | null>(null)
 
   async function load(refresh = false) {
     refresh ? setRefreshing(true) : setLoading(true)
@@ -84,6 +151,7 @@ export default function HalftimeLoopPage() {
       const r = await api.get(`/live/${sessionId}/halftime-loop`, { params: refresh ? { refresh: true } : {} })
       setSheet(r.data.sheet)
       setCost(r.data.cost)
+      setOffline(null)
       // Voice cost is a separate advisory endpoint; a failure here must never break the
       // sheet, so it loads independently and is simply absent if it cannot be read.
       api.get(`/live/${sessionId}/voice-cost`)
@@ -92,7 +160,15 @@ export default function HalftimeLoopPage() {
     } catch (e: any) {
       const pw = paywallFromError(e)
       if (pw) setPaywall(pw.message)
-      else {
+      else if (!e?.response) {
+        // No HTTP response = the server is unreachable (offline). Render the deterministic
+        // on-device card from the local play log instead of a dead-end error. Basketball only
+        // (the loop is a basketball sheet); a game with no cached log keeps the plain notice.
+        const cfg = loadCfg(sessionId)
+        const localPlays = loadPlays(sessionId)
+        if (cfg?.sport === 'basketball' && localPlays.length) { setOffline(offlineHalftimeCard(localPlays)); setError(null) }
+        else setError('You appear to be offline. The Halftime Loop needs a connection.')
+      } else {
         const d = e?.response?.data?.detail
         setError(typeof d === 'string' ? d : 'Could not load the Halftime Loop. Try again.')
       }
@@ -119,6 +195,15 @@ export default function HalftimeLoopPage() {
 
   if (paywall) return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: 16 }}>{back}<LiveTrackerPaywall message={paywall} /></div>
+  )
+
+  // Offline: the deterministic on-device card (item 5). Replaced by the real sheet the moment
+  // a load succeeds, so there is never a second surface once back online.
+  if (offline && !sheet) return (
+    <div style={{ maxWidth: 560, margin: '0 auto', padding: 16 }}>
+      {back}
+      <OfflineHalftime data={offline} onRetry={() => load(true)} refreshing={refreshing} />
+    </div>
   )
 
   if (error || !sheet) return (
