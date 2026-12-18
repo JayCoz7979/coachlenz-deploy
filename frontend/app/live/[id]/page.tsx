@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth'
 import api from '@/lib/api'
 import { reportFailureMessage } from '@/lib/reportError'
 import { newUid, loadPlays, savePlays, loadCfg, saveCfg } from '@/components/live/offline'
+import { pendingToFlush, applyFlushResult, mergeServerPlays, playsChanged } from '@/components/live/sync'
 import { SPORT_META } from '@/lib/sports'
 import {
   FB_FORMATIONS, FB_PLAY_TYPES, FB_RUN_CATEGORIES, FLAG_RUSH_TYPES, FB_PASS_RESULTS, FB_OUTCOMES,
@@ -185,6 +186,11 @@ export default function LoggerPage() {
 
   const playsRef = useRef<Play[]>([])
   const syncing = useRef(false)
+  // Refs so the stable `sync` callback can trigger the solo post-flush reconcile without
+  // re-creating on every two-person toggle (item 3). twoPersonRef gates it off in two-person
+  // mode, which already reconciles via its ~2.5s poll.
+  const twoPersonRef = useRef(false)
+  const reconcileRef = useRef<null | (() => void)>(null)
   useEffect(() => { playsRef.current = plays }, [plays])
   // Persist every play the instant it changes, so a crash / reload / dead zone
   // never loses the log (survives with the session config cache below).
@@ -194,7 +200,7 @@ export default function LoggerPage() {
   // so re-sending queued plays after a reconnect never duplicates. Stable (reads a ref).
   const sync = useCallback(async () => {
     if (syncing.current) return
-    const pending = playsRef.current.filter(p => !p.synced && p.client_uid)
+    const pending = pendingToFlush(playsRef.current)
     if (!pending.length) return
     syncing.current = true
     try {
@@ -203,10 +209,12 @@ export default function LoggerPage() {
       const syncedUids: string[] = r.data?.synced_uids || []
       const uidToEvent: Record<string, string> = {}
       ;(r.data?.written || []).forEach((w: any) => { if (w.client_uid) uidToEvent[w.client_uid] = w.event_id })
-      setPlays(ps => ps.map(p => (p.client_uid && syncedUids.includes(p.client_uid))
-        ? { ...p, synced: true, _failed: false, event_id: p.event_id || uidToEvent[p.client_uid!] }
-        : p))
+      setPlays(ps => applyFlushResult(ps, syncedUids, uidToEvent))
       setOnline(true)
+      // Item 3: after a successful flush, reconcile against the server's authoritative log so
+      // the SERVER wins. Solo only (two-person already reconciles via its poll). Deferred so
+      // playsRef reflects the just-synced flags before the reconcile compares logs.
+      setTimeout(() => { if (!twoPersonRef.current) reconcileRef.current?.() }, 0)
     } catch (e) {
       const pw = paywallFromError(e)
       if (pw) { setLocked(pw.message); return }   // not offline: the account is locked
@@ -252,6 +260,30 @@ export default function LoggerPage() {
       if (r.data.config?.sport === 'basketball') {
         const restored = restoreFromPlays(all, true)
         setScoreUs(restored.scoreUs); setScoreThem(restored.scoreThem)
+        const snap = r.data.possession_state?.state
+        setSnapshotState(snap && typeof snap === 'object' && Object.keys(snap).length ? (snap as PossessionState) : null)
+      }
+      setOnline(true)
+    } catch { setOnline(false) }
+  }, [sessionId])
+
+  // Item 3 (solo): after a successful flush, pull the server's authoritative log and let the
+  // SERVER win. The screen is touched ONLY when a play actually changed (playsChanged guard),
+  // so a server that already agrees causes no re-render, no reordering. Any still-unsynced
+  // local play is preserved by mergeServerPlays. Two-person mode uses refreshFromServer.
+  const reconcileSolo = useCallback(async () => {
+    try {
+      const r = await api.get(`/live/session/${sessionId}`)
+      const server: Play[] = (r.data.plays || []).map((p: any) => ({ ...p, synced: true, client_uid: p.client_uid || p.event_id }))
+      const merged = mergeServerPlays(server, playsRef.current) as Play[]
+      if (!playsChanged(merged, playsRef.current)) { setOnline(true); return }
+      setPlays(merged)
+      const isBBnow = r.data.config?.sport === 'basketball'
+      const restored = restoreFromPlays(merged, isBBnow)
+      setScoreUs(restored.scoreUs); setScoreThem(restored.scoreThem)
+      if (restored.period) setPeriod(restored.period)
+      if (restored.mode) setModeRaw(restored.mode)
+      if (isBBnow) {
         const snap = r.data.possession_state?.state
         setSnapshotState(snap && typeof snap === 'object' && Object.keys(snap).length ? (snap as PossessionState) : null)
       }
@@ -336,6 +368,9 @@ export default function LoggerPage() {
 
   // Two-person mode is on once this device has a role (joiner) or a join code (primary).
   const twoPerson = !!role || !!joinCode
+  // Keep the refs the stable `sync` callback reads current (item 3 post-flush reconcile).
+  useEffect(() => { twoPersonRef.current = twoPerson }, [twoPerson])
+  useEffect(() => { reconcileRef.current = reconcileSolo }, [reconcileSolo])
 
   // Two-person poll: pull the merged log every ~2.5s so each device sees the other's plays
   // (and the confirmer's flags) within a couple of seconds. Inert for a single device.
