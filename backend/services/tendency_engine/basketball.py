@@ -56,7 +56,11 @@ def analyze_basketball(events) -> Dict[str, Any]:
     defense_events = [e for e in events if (e.side or "offense") == "defense"]
 
     return {
-        "total_plays": len(events),
+        # Headline play count = the possessions on the log (offense + defense), the same way
+        # football sums its sides (engine.py). Using len(events) counted non-possession events
+        # too (e.g. the opening tip, which belongs to neither side), so the "Total Plays"
+        # headline read one higher than its own Offense+Defense split and than the logged plays.
+        "total_plays": len(offense_events) + len(defense_events),
         "offense_plays": len(offense_events),
         "defense_plays": len(defense_events),
         # Six-category opponent scouting brief, in strict order of importance

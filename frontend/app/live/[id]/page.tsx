@@ -40,6 +40,7 @@ type Config = {
   sport: string; team_name?: string; terminology_system?: string; custom_routes?: string[]
   league_format?: string; our_roster?: { jersey: string; name?: string }[]
   opponent_roster?: { jersey: string; name?: string }[]
+  join_code?: string
 }
 
 // A voice play reuses the SAME logEvent path as a tap. This maps its additive metadata
@@ -269,12 +270,21 @@ export default function LoggerPage() {
     const localCfg = loadCfg(sessionId)
     if (localCfg) setConfig(localCfg)
     if (localPlays.length) setPlays(localPlays)
+    // Primary-side two-person durability (Fix 2): the joiner's role lives in the URL and
+    // survives a reload / mobile tab-discard, but the primary turned two-person on by tapping
+    // "Invite second device" into in-memory state — a reload silently dropped it and stopped
+    // the primary's poll while the joiner kept polling, so the head coach's phone lagged the
+    // joiner's newest play until a manual reload. The join code lives on the session, so we
+    // restore it here — instantly from cache, then authoritatively from the server below — and
+    // both sides poll on the same durable trigger and cadence.
+    if (localCfg?.join_code) setJoinCode(localCfg.join_code)
     // Set the format from the cached config in the same synchronous batch as setConfig,
     // so a reload's first paint reads the real period label (H1 for halves) instead of
     // flashing the quarters_4 default (Q1) until the server response arrives. (#16 polish)
     if (localCfg && localCfg.sport === 'basketball') setFmt(readFormat(localCfg, null))
     api.get(`/live/session/${sessionId}`).then(r => {
       setConfig(r.data.config); saveCfg(sessionId, r.data.config)
+      if (r.data.config?.join_code) setJoinCode(r.data.config.join_code)   // resume two-person on the primary after a reload
       setOpponent(r.data.opponent || 'Opponent')
       const server: Play[] = (r.data.plays || []).map((p: any) => ({ ...p, synced: true, client_uid: p.client_uid || p.event_id }))
       const serverUids = new Set(server.map(s => s.client_uid))
