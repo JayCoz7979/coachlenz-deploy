@@ -33,12 +33,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg)' }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-8 px-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={logo.src} alt="CoachLenz" className="mx-auto w-full h-auto" style={{ maxWidth: 340 }} />
-          <p className="text-gray-400 mt-5">Sign in to your account</p>
+          <p className="mt-5" style={{ color: 'var(--text2)' }}>Sign in to your account</p>
         </div>
         <form onSubmit={handleSubmit} className="card space-y-4">
           {error && <div className="text-red-400 text-sm bg-red-400/10 rounded p-3">{error}</div>}
@@ -54,11 +54,11 @@ export default function LoginPage() {
             <input type="password" className="input" value={password} onChange={e => setPassword(e.target.value)} required />
           </div>
           <button type="submit" disabled={loading} className="btn-primary w-full">{loading ? 'Signing in...' : 'Sign In'}</button>
-          <p className="text-center text-sm text-gray-400">
+          <p className="text-center text-sm" style={{ color: 'var(--text2)' }}>
             No account? <Link href="/onboarding" className="text-brand-400 hover:underline">Start free trial</Link>
           </p>
         </form>
-        <p className="text-center text-xs text-gray-600 mt-6">
+        <p className="text-center text-xs mt-6" style={{ color: 'var(--text3)' }}>
           Powered by <a href="https://cosbyaisolutions.com" className="text-brand-500 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
         </p>
       </div>
