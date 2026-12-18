@@ -159,6 +159,15 @@ class Settings(BaseSettings):
     RESEND_DOMAIN: str = "cosbyaisolutions.com"
     EMAIL_FROM: str = "CoachLenz <noreply@cosbyaisolutions.com>"
     ADMIN_EMAIL: str = "info@cosbyaisolutions.com"
+    # $7 Live Tracker buyer delivery email + marketing (buyer sequence) via Resend.
+    # Default OFF: when false the Stripe webhook makes NO Resend calls at all and
+    # behaves exactly as before. Flip to true in production ONLY once the buyer
+    # sequence copy is final. Email/marketing failures never block or undo the grant.
+    LIVE_TRACKER_BUYER_EMAIL_ENABLED: bool = False
+    # Optional published Resend template id for Email 1 of the buyer sequence
+    # ("Your Live Tracker is unlocked"). Empty -> the built-in HTML/text in
+    # backend/services/buyer_notifications.py is sent instead.
+    RESEND_TEMPLATE_LIVE_TRACKER_BUYER_E1: str = ""
     # Comma-separated allowlist of platform super-admin emails. This is the ONLY
     # thing (besides an org's admin_level) that unlocks the /admin/* surface, which
     # can edit ANY org's plan/entitlements. Default empty = no email is admin until
