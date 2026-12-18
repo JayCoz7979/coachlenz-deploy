@@ -10,7 +10,7 @@ const GOLD = '#C9A84C'
 
 export default function RunDirectionArrows({ summary }: { summary: any }) {
   const rda = summary?.offense?.run_direction_analysis || {}
-  const card: CSSProperties = { background: '#2e2e2e', borderRadius: 6, padding: '20px 24px', border: '1px solid rgba(255,255,255,0.06)' }
+  const card: CSSProperties = { background: 'var(--bg2)', borderRadius: 6, padding: '20px 24px', border: '1px solid var(--border)' }
   if ((rda.total_runs || 0) < 6) return null
 
   // Ball at bottom-center; four arrows fan upfield. Angle in degrees from vertical.
@@ -25,10 +25,10 @@ export default function RunDirectionArrows({ summary }: { summary: any }) {
   return (
     <div style={card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: '#f8f6f0', letterSpacing: '0.04em' }}>Run Direction</h3>
-        <span style={{ fontSize: 11, color: '#7a7a6e' }}>where they run, weighted by volume</span>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '0.04em' }}>Run Direction</h3>
+        <span style={{ fontSize: 11, color: 'var(--text3)' }}>where they run, weighted by volume</span>
       </div>
-      <div style={{ fontSize: 10, color: '#7a7a6e', margin: '8px 0 10px' }}>
+      <div style={{ fontSize: 10, color: 'var(--text3)', margin: '8px 0 10px' }}>
         Bold gold arrow = dominant (55%+). {rda.total_runs} runs charted.
       </div>
       <svg viewBox="0 0 320 180" style={{ width: '100%', maxWidth: 360, display: 'block' }}>

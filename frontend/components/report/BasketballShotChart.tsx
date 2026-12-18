@@ -49,27 +49,27 @@ export default function BasketballShotChart({ summary }: { summary: any }) {
     .filter(([k, v]: any) => (v.team || (k.split('#')[0])) === 'offense')
     .slice(0, 5)
 
-  const card: CSSProperties = { background: '#2e2e2e', borderRadius: 6, padding: '20px 24px', border: '1px solid rgba(255,255,255,0.06)' }
+  const card: CSSProperties = { background: 'var(--bg2)', borderRadius: 6, padding: '20px 24px', border: '1px solid var(--border)' }
 
   return (
     <div style={card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: '#f8f6f0', letterSpacing: '0.04em' }}>Shot Chart</h3>
-        <span style={{ fontSize: 11, color: '#7a7a6e' }}>where they score, and how well</span>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '0.04em' }}>Shot Chart</h3>
+        <span style={{ fontSize: 11, color: 'var(--text3)' }}>where they score, and how well</span>
       </div>
 
       {hasZones ? (
         <>
           {/* Dual-encoded legend: bar length = volume, bar color = FG% (both shown at once). */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: '12px 0 6px', fontSize: 10, color: '#9a9a8e' }}>
-            <span><b style={{ color: '#d8d8cc' }}>Bar length</b> = shot volume</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: '12px 0 6px', fontSize: 10, color: 'var(--text3)' }}>
+            <span><b style={{ color: 'var(--text2)' }}>Bar length</b> = shot volume</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <b style={{ color: '#d8d8cc' }}>Color</b> = {usesEfg ? 'eFG% (shot quality)' : 'FG%'}
+              <b style={{ color: 'var(--text2)' }}>Color</b> = {usesEfg ? 'eFG% (shot quality)' : 'FG%'}
               <span style={{ display: 'inline-block', width: 60, height: 8, borderRadius: 2, background: 'linear-gradient(90deg,#b45c5c,#C9A84C,#2d8c40)' }} />
               <span>cold → hot</span>
             </span>
           </div>
-          <div style={{ fontSize: 10, color: '#7a7a6e', marginBottom: 14 }}>Empty zones had no readable shots on this film.</div>
+          <div style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 14 }}>Empty zones had no readable shots on this film.</div>
 
           {/* Zone bars — length is volume, fill color is FG% */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -82,17 +82,17 @@ export default function BasketballShotChart({ summary }: { summary: any }) {
               const priority = !!z.priority_takeaway
               return (
                 <div key={zone} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 140, flexShrink: 0, fontSize: 11, color: priority ? '#f0c0b0' : '#d8d8cc', textAlign: 'right', fontWeight: priority ? 700 : 400 }}>
+                  <div style={{ width: 140, flexShrink: 0, fontSize: 11, color: priority ? '#f0c0b0' : 'var(--text2)', textAlign: 'right', fontWeight: priority ? 700 : 400 }}>
                     {priority ? '🚨 ' : ''}{zone}
                   </div>
-                  <div style={{ flex: 1, height: 20, background: 'rgba(255,255,255,0.04)', borderRadius: 3, position: 'relative', overflow: 'hidden' }}>
+                  <div style={{ flex: 1, height: 20, background: 'var(--bg3)', borderRadius: 3, position: 'relative', overflow: 'hidden' }}>
                     <div style={{ height: '100%', width: `${Math.max(6, w * 100)}%`, background: color, borderRadius: 3 }} />
                   </div>
                   {/* Numbers outside the bar so they read over any fill: volume
                       (made/attempts + share) and eFG% (the banded metric). */}
                   <div style={{ width: 132, flexShrink: 0, display: 'flex', justifyContent: 'flex-end', gap: 8, fontSize: 11 }}>
-                    <span style={{ color: '#d8d8cc' }}>{z.made}/{z.attempts}</span>
-                    <span style={{ color: '#7a7a6e' }}>{z.pct_of_all_shots}%</span>
+                    <span style={{ color: 'var(--text2)' }}>{z.made}/{z.attempts}</span>
+                    <span style={{ color: 'var(--text3)' }}>{z.pct_of_all_shots}%</span>
                     <span style={{ width: 46, textAlign: 'right', fontWeight: 700, color }} title={usesEfg ? 'effective FG%' : 'field goal %'}>{shotPct}% {pctLabel}</span>
                   </div>
                 </div>
@@ -108,7 +108,7 @@ export default function BasketballShotChart({ summary }: { summary: any }) {
           )}
 
           {/* Callouts */}
-          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 14, fontSize: 11, color: '#b8b8aa' }}>
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginTop: 14, fontSize: 11, color: 'var(--text2)' }}>
             {szm.hottest_zone && <span>🔥 Hottest: <b style={{ color: '#2d8c40' }}>{szm.hottest_zone}</b></span>}
             {szm.most_frequent_zone && <span>📍 Most shots: <b style={{ color: GOLD }}>{szm.most_frequent_zone}</b></span>}
             {typeof szm.left_side_pct === 'number' && <span>Left {szm.left_side_pct}% · Right {szm.right_side_pct}%</span>}
@@ -124,23 +124,23 @@ export default function BasketballShotChart({ summary }: { summary: any }) {
 
       {/* Key players */}
       {players.length > 0 && (
-        <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+        <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-            <h4 style={{ fontSize: 13, fontWeight: 700, color: '#f8f6f0', letterSpacing: '0.04em' }}>Key Players — Who to Stop</h4>
-            {typeof pt?.coverage?.pct === 'number' && <span style={{ fontSize: 10, color: '#7a7a6e' }}>{pt.coverage.pct}% of possessions had a readable jersey</span>}
+            <h4 style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', letterSpacing: '0.04em' }}>Key Players — Who to Stop</h4>
+            {typeof pt?.coverage?.pct === 'number' && <span style={{ fontSize: 10, color: 'var(--text3)' }}>{pt.coverage.pct}% of possessions had a readable jersey</span>}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {players.map(([key, p], i) => (
-              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(255,255,255,0.03)', borderRadius: 6, padding: '8px 12px' }}>
-                <div style={{ width: 34, height: 34, flexShrink: 0, borderRadius: '50%', background: i === 0 ? GOLD : '#3a3a30', color: i === 0 ? '#1c1c1c' : '#d8d8cc', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
+              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--bg3)', borderRadius: 6, padding: '8px 12px' }}>
+                <div style={{ width: 34, height: 34, flexShrink: 0, borderRadius: '50%', background: i === 0 ? GOLD : 'var(--bg2)', color: i === 0 ? '#1c1c1c' : 'var(--text2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13 }}>
                   #{p.jersey}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: '#f0eee6', fontWeight: 600 }}>
-                    #{p.jersey} <span style={{ color: '#9a9a8e', fontWeight: 400 }}>· {roleLabel(p)}</span>
+                  <div style={{ fontSize: 12, color: 'var(--text)', fontWeight: 600 }}>
+                    #{p.jersey} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>· {roleLabel(p)}</span>
                     {p.perimeter_dependency_flag && <span style={{ marginLeft: 8, fontSize: 10, color: '#e0a050' }}>chase off the 3</span>}
                   </div>
-                  <div style={{ fontSize: 11, color: '#7a7a6e' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text3)' }}>
                     {p.shot_attempts > 0 ? `${p.shot_attempts} shots · ${p.fg_pct}% FG` : 'creator'}
                     {p.three_attempts > 0 ? ` · ${p.three_attempts} 3PA (${p.three_pct}%)` : ''}
                     {p.turnovers > 0 ? ` · ${p.turnovers} TO` : ''}
@@ -149,7 +149,7 @@ export default function BasketballShotChart({ summary }: { summary: any }) {
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 8 }}>Single-camera, jersey-based — only players with a legible number are tracked.</div>
+          <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 8 }}>Single-camera, jersey-based — only players with a legible number are tracked.</div>
         </div>
       )}
     </div>
