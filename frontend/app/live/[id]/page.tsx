@@ -34,7 +34,7 @@ import PossessionScreen from '@/components/live/PossessionScreen'
 import VoiceCapture, { type VoiceLog } from '@/components/live/VoiceCapture'
 import type { VoiceExtra, ShotSpot } from '@/components/live/voiceGrammar'
 import ShotSpotCourt from '@/components/live/ShotSpotCourt'
-import { labelFor } from '@/components/live/shotSpotCourt'
+import { labelFor, withSpotLabel } from '@/components/live/shotSpotCourt'
 import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown, Users, Check } from 'lucide-react'
 
 type Cur = Record<string, any>
@@ -782,7 +782,7 @@ export default function LoggerPage() {
             <PossessionScreen
               state={possState}
               hasPlays={plays.length > 0}
-              last3={plays.slice(-3).reverse().map(p => playSummary(p, true))}
+              last3={plays.slice(-3).reverse().map(p => withSpotLabel(playSummary(p, true), p.shot_spot))}
               onAction={onCourtAwareAction}
               onUndo={undoEvent}
               canUndo={plays.length > 0}

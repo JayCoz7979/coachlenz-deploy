@@ -56,6 +56,15 @@ export function applySpotToRow<T extends Record<string, any>>(row: T, spot?: Sho
   return (spot ? { ...row, shot_spot: spot } : row) as T
 }
 
+// Append a play's spot label to its one-line LAST PLAYS strip summary, using the SAME label
+// text and source (labelFor) the full Play Log uses for that play. A play with no spot — or an
+// unknown value — returns the line byte-identical to today's, so an unspotted strip line is
+// unchanged. The separator " · " matches playSummary's own join, so the line reads naturally.
+export function withSpotLabel(line: string, spot?: ShotSpot | null): string {
+  const label = labelFor(spot)
+  return label ? `${line} · ${label}` : line
+}
+
 // ── labels on/off, remembered per device (Item 4). Default ON (novice is the target user). ──
 export const COURT_LABELS_DEFAULT = true
 export const COURT_LABELS_KEY = 'clz_court_labels'
