@@ -32,7 +32,9 @@ import {
 import { plan, type Action, type Plan } from '@/components/live/possessionRows'
 import PossessionScreen from '@/components/live/PossessionScreen'
 import VoiceCapture, { type VoiceLog } from '@/components/live/VoiceCapture'
-import type { VoiceExtra } from '@/components/live/voiceGrammar'
+import type { VoiceExtra, ShotSpot } from '@/components/live/voiceGrammar'
+import ShotSpotCourt from '@/components/live/ShotSpotCourt'
+import { labelFor } from '@/components/live/shotSpotCourt'
 import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown, Users, Check } from 'lucide-react'
 
 type Cur = Record<string, any>
@@ -174,6 +176,9 @@ export default function LoggerPage() {
   // defensive reads stop falling into results-based labeling once a set has been called.
   const [curOffSet, setCurOffSet] = useState('')
   const [curDefSet, setCurDefSet] = useState('')
+  // Labeled court: a tapped field goal (made/missed) with no spot yet pauses on the court so the
+  // manager can tap the spot. Holds the action awaiting a zone tap or "No spot / skip".
+  const [pendingShot, setPendingShot] = useState<Action | null>(null)
   // The team's own offensive set names, added by the coach; they join the voice grammar.
   const [customOffSets, setCustomOffSets] = useState<string[]>([])
   // Two-person confirmation mode (Phase 2, PR B). `role` comes from ?role= on the joiner's
@@ -529,7 +534,7 @@ export default function LoggerPage() {
   // A voice play takes the SAME path (one source of truth for possession + points); it just
   // merges its additive metadata (openness, spot, inbound side, credits) + cost telemetry
   // onto the play row and maps the spoken jersey onto the right shooter/foul field.
-  const logEvent = useCallback((action: Action, voice?: VoiceLog) => {
+  const logEvent = useCallback((action: Action, voice?: VoiceLog, spot?: ShotSpot) => {
     if (!config || locked !== null) return
     const state = possState
     const p = plan(state, action)
@@ -549,6 +554,7 @@ export default function LoggerPage() {
     const play: Play = {
       ...p.row,
       ...(voice ? voiceRowFor(action, p, state, voice) : {}),
+      ...(spot ? { shot_spot: spot } : {}),   // tapped labeled-court spot (same field/vocab as voice)
       ...(offS ? { set_play_name: offS } : {}),
       ...(defS ? { defensive_set: defS } : {}),
       play_number: plays.length + 1,
@@ -568,6 +574,15 @@ export default function LoggerPage() {
     setTimeout(() => sync(), 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, locked, possState, scoreUs, scoreThem, clock, plays.length, sync, putSnapshot, curOffSet, curDefSet])
+
+  // Tap entry point for the possession pad. A field-goal attempt (made/missed) with no spot yet
+  // pauses on the labeled court; every other action (tips, rebounds, turnovers, fouls, free
+  // throws, end period) logs exactly as before. Logging a shot never REQUIRES a spot — the court
+  // offers "No spot / skip", and the next play is never blocked.
+  const onCourtAwareAction = useCallback((action: Action) => {
+    if (action.kind === 'made' || action.kind === 'missed') { setPendingShot(action); return }
+    logEvent(action)
+  }, [logEvent])
 
   // A set-only voice utterance ("ran Horns", "they're in a 2-3") logs no play; it just
   // updates the sticky set that every following play carries. Never blocks entry.
@@ -768,11 +783,26 @@ export default function LoggerPage() {
               state={possState}
               hasPlays={plays.length > 0}
               last3={plays.slice(-3).reverse().map(p => playSummary(p, true))}
-              onAction={logEvent}
+              onAction={onCourtAwareAction}
               onUndo={undoEvent}
               canUndo={plays.length > 0}
               lockReason={screenLock}
             />
+            {/* Labeled court: appears at the shot, never a permanent fixture; one zone tap records
+                the spot and dismisses, "No spot / skip" logs exactly as today. */}
+            {pendingShot && (
+              <div role="dialog" aria-modal="true" aria-label="Where did the shot come from?"
+                onClick={() => { const a = pendingShot; setPendingShot(null); logEvent(a) }}
+                style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                <div onClick={e => e.stopPropagation()}
+                  style={{ width: '100%', maxWidth: 420, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 14, padding: 14 }}>
+                  <ShotSpotCourt mode="pick"
+                    onPick={(spot) => { const a = pendingShot; setPendingShot(null); logEvent(a, undefined, spot) }}
+                    onSkip={() => { const a = pendingShot; setPendingShot(null); logEvent(a) }}
+                  />
+                </div>
+              </div>
+            )}
             {/* Voice capture rides alongside the taps: a voice play goes through the SAME
                 logEvent path, so possession, points and reload-proof undo are identical. Only
                 the primary logs by voice; a two-person voice play reaches the confirmer like any
@@ -910,6 +940,10 @@ export default function LoggerPage() {
                       <span style={{ color: 'var(--text3)', fontSize: 12, width: 22 }}>{num}</span>
                       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text3)', width: 30 }}>{side === 'special_teams' ? 'ST' : side === 'defense' ? 'DEF' : 'OFF'}</span>
                       <span style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{playSummary(p, isBB)}</span>
+                      {/* shot-spot label on the play, like any other detail — shows for the confirmer too */}
+                      {p.shot_spot && labelFor(p.shot_spot) && (
+                        <span data-testid="play-spot" style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold)', background: 'rgba(201,168,76,0.12)', borderRadius: 6, padding: '1px 6px', whiteSpace: 'nowrap' }}>{labelFor(p.shot_spot)}</span>
+                      )}
                       {/* two-person confirm status (distinct from the gold coaching-point flag) */}
                       {p.confirm_status === 'confirmed' && <Check size={13} style={{ color: 'var(--green3)' }} aria-label="confirmed" />}
                       {p.confirm_status === 'flagged' && <Flag size={13} style={{ color: 'var(--red)' }} aria-label="flagged by confirmer" />}

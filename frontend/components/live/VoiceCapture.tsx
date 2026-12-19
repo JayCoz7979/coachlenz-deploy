@@ -23,6 +23,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, Square, Check, X, Pencil, Plus, Headphones } from 'lucide-react'
 import api from '@/lib/api'
 import { parseVoice, CONFIDENT, type VoiceExtra } from './voiceGrammar'
+import ShotSpotCourt from './ShotSpotCourt'
 import { actionLabel, type Action } from './possessionRows'
 import type { Team } from './possession'
 
@@ -310,6 +311,14 @@ export default function VoiceCapture({
               <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4, fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>“{pending.transcript}”</div>
             </div>
           </div>
+
+          {/* Display-only: light up the spoken spot on the court so the manager connects the
+              term to the place. Never changes parse, grammar, confirmation timing or auto-confirm. */}
+          {pending.extra.spot && (
+            <div data-testid="voice-spot-court" style={{ maxWidth: 300, margin: '0 auto' }}>
+              <ShotSpotCourt mode="display" value={pending.extra.spot} />
+            </div>
+          )}
 
           {!confident && <div style={{ fontSize: 12, color: 'var(--text3)' }}>{pending.note || 'Check this, then log it.'}</div>}
 
