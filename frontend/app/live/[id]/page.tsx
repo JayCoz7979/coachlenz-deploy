@@ -35,6 +35,8 @@ import VoiceCapture, { type VoiceLog } from '@/components/live/VoiceCapture'
 import type { VoiceExtra, ShotSpot } from '@/components/live/voiceGrammar'
 import ShotSpotCourt from '@/components/live/ShotSpotCourt'
 import { labelFor, withSpotLabel } from '@/components/live/shotSpotCourt'
+import { buildJoinUrl } from '@/components/live/joinLink'
+import { QRCodeSVG } from 'qrcode.react'
 import { Zap, Loader2, Undo2, FileBarChart, ClipboardList, Flag, Trash2, X, ChevronDown, Users, Check } from 'lucide-react'
 
 type Cur = Record<string, any>
@@ -745,7 +747,14 @@ export default function LoggerPage() {
         ) : joinCode ? (
           <div style={{ ...card, textAlign: 'center' }} data-testid="join-code-display">
             <span style={lbl}>Second device — join code</span>
-            <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: '0.22em', color: 'var(--gold)' }}>{joinCode}</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: '0.22em', color: 'var(--gold)' }}>{joinCode}</div>
+              {typeof window !== 'undefined' && (
+                <span data-testid="join-qr" aria-label="Scan to join this game" style={{ background: '#fff', padding: 8, borderRadius: 10, lineHeight: 0, display: 'inline-block' }}>
+                  <QRCodeSVG value={buildJoinUrl(window.location.origin, joinCode)} size={140} level="M" />
+                </span>
+              )}
+            </div>
             <p style={{ fontSize: 12, color: 'var(--text3)', margin: '8px 0 0' }}>
               On the other phone, open <b>{(typeof window !== 'undefined' ? window.location.host : 'coachlenz.com')}/live/join</b> and enter this code.
             </p>
