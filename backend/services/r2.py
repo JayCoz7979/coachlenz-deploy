@@ -6,6 +6,11 @@ from botocore.config import Config
 from backend.config import settings
 
 LOCAL_STORAGE_DIR = "/tmp/coachlenz-files"
+
+# Internal worker presigned-GET lifetime. Long enough for one 5-minute ffmpeg window
+# plus a probe retry and clock skew; short enough that a leaked URL dies quickly.
+# Workers must mint a fresh URL for EVERY ffmpeg/ffprobe call (never one per job).
+R2_WORKER_PRESIGN_TTL_SECONDS = 600
 _r2_available = None
 
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]")

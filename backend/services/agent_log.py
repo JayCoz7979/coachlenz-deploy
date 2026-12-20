@@ -11,6 +11,7 @@ from typing import Optional, Any
 
 from backend.models.base import AsyncSessionLocal
 from backend.models.agent_log import AgentLog
+from backend.log_redaction import redact, redact_obj
 
 logger = logging.getLogger(__name__)
 
@@ -66,12 +67,12 @@ async def log_agent_action(
                 agent_name=agent_name,
                 agent_role=agent_role,
                 phase=phase,
-                action=action,
-                reason=reason,
+                action=redact(action),
+                reason=redact(reason) if reason else reason,
                 confidence=confidence,
                 level=level,
-                detail=detail or {},
+                detail=redact_obj(detail) if detail else {},
             ))
             await db.commit()
     except Exception as e:  # logging must not break the agent
-        logger.error(f"[uatp] failed to write agent log ({action}): {e}")
+        logger.error(f"[uatp] failed to write agent log ({redact(action)}): {redact(e)}")
