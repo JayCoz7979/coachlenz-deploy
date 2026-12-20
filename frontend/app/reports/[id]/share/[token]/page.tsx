@@ -31,24 +31,24 @@ export default function SharedReportPage() {
   }, [params.id, params.token])
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 share-page">
+    <div className="min-h-screen share-page" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <style>{`@media print { .share-page { background:#fff !important; color:#111 !important } .no-print { display:none !important } .share-card { background:#fff !important; border-color:#ddd !important; color:#111 !important } }`}</style>
       <div className="max-w-3xl mx-auto px-4 py-10">
         {loading ? (
-          <p className="text-gray-400">Loading…</p>
+          <p style={{ color: 'var(--text2)' }}>Loading…</p>
         ) : error ? (
           <div className="share-card card text-center space-y-2">
-            <div className="text-red-400 font-semibold">
+            <div className="font-semibold" style={{ color: 'var(--error)' }}>
               {error.status === 410 ? 'This share link has expired' : 'Report unavailable'}
             </div>
-            <p className="text-gray-400 text-sm">{error.msg}</p>
+            <p className="text-sm" style={{ color: 'var(--text2)' }}>{error.msg}</p>
           </div>
         ) : report ? (
           <>
             <div className="flex items-start justify-between mb-6 no-print">
               <div>
                 <h1 className="text-2xl font-bold text-brand-400">{report.title}</h1>
-                <p className="text-gray-400 text-sm capitalize">{report.sport} · {report.report_type} scouting report</p>
+                <p className="text-sm capitalize" style={{ color: 'var(--text2)' }}>{report.sport} · {report.report_type} scouting report</p>
               </div>
               <button onClick={() => window.print()} className="btn-primary">Print / Save PDF</button>
             </div>
@@ -58,26 +58,26 @@ export default function SharedReportPage() {
               </div>
             )}
             {/* §9 FERPA confidentiality notice */}
-            <div className="mb-5 text-xs text-gray-400 bg-white/5 border border-white/10 rounded p-2">
+            <div className="mb-5 text-xs bg-[var(--bg3)] border border-[color:var(--border2)] rounded p-2" style={{ color: 'var(--text2)' }}>
               🔒 This report is confidential. It contains performance data covered under your institution&apos;s FERPA DPA with CoachLenz.
             </div>
             <div className="space-y-5">
               {report.sections.map((s, i) => (
                 <div key={i} className="share-card card">
-                  {s.heading && <h2 className="text-lg font-semibold text-gray-100 mb-2">{s.heading}</h2>}
-                  {s.body && <p className="text-gray-300 whitespace-pre-line leading-relaxed">{s.body}</p>}
+                  {s.heading && <h2 className="text-lg font-semibold mb-2" style={{ color: 'var(--text)' }}>{s.heading}</h2>}
+                  {s.body && <p className="whitespace-pre-line leading-relaxed" style={{ color: 'var(--text2)' }}>{s.body}</p>}
                 </div>
               ))}
               {report.sections.length === 0 && (
-                <p className="text-gray-400">This report has no breakdown sections yet.</p>
+                <p style={{ color: 'var(--text2)' }}>This report has no breakdown sections yet.</p>
               )}
             </div>
             {report.generated_at && (
-              <p className="text-xs text-gray-600 mt-8">Generated {new Date(report.generated_at).toLocaleDateString()}</p>
+              <p className="text-xs mt-8" style={{ color: 'var(--text3)' }}>Generated {new Date(report.generated_at).toLocaleDateString()}</p>
             )}
           </>
         ) : null}
-        <p className="text-center text-xs text-gray-600 mt-10 no-print">
+        <p className="text-center text-xs mt-10 no-print" style={{ color: 'var(--text3)' }}>
           Powered by <a href="https://cosbyaisolutions.com" className="text-brand-500 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
         </p>
       </div>

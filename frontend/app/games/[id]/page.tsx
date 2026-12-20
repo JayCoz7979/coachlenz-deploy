@@ -83,11 +83,11 @@ function StatusBanner({ status }: { status: string }) {
   const processing = ['queued', 'downloading', 'processing'].includes(status)
   return (
     <div style={{
-      background: processing ? 'rgba(201,168,76,0.12)' : 'rgba(224,112,112,0.12)',
+      background: processing ? 'rgba(201,168,76,0.12)' : 'var(--error-bg)',
       border: `1px solid ${processing ? 'rgba(201,168,76,0.3)' : 'rgba(224,112,112,0.3)'}`,
       borderRadius: 6, padding: '10px 16px', marginBottom: 16,
       display: 'flex', alignItems: 'center', gap: 10, fontSize: 13,
-      color: processing ? '#C9A84C' : '#e07070',
+      color: processing ? '#C9A84C' : 'var(--error)',
     }}>
       {processing
         ? <><Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> Film is {status} — video will appear when ready.</>
@@ -124,19 +124,19 @@ function AgentActivityPanel({ entries, live }: { entries: AgentLogEntry[]; live:
 
   return (
     <div style={{
-      marginBottom: 12, background: 'rgba(255,255,255,0.02)',
-      border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, overflow: 'hidden',
+      marginBottom: 12, background: 'var(--bg3)',
+      border: '1px solid var(--border2)', borderRadius: 6, overflow: 'hidden',
     }}>
       <div style={{
         display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px',
-        borderBottom: '1px solid rgba(255,255,255,0.06)', fontSize: 11,
+        borderBottom: '1px solid var(--border)', fontSize: 11,
       }}>
         <Activity size={13} style={{ color: '#C9A84C', ...(live ? { animation: 'pulseDot 1.4s ease-in-out infinite' } : {}) }} />
-        <span style={{ color: '#f8f6f0', fontWeight: 700, letterSpacing: '0.04em' }}>
+        <span style={{ color: 'var(--text)', fontWeight: 700, letterSpacing: '0.04em' }}>
           {identity.agent_name} ACTIVITY
         </span>
         {identity.agent_role && (
-          <span style={{ color: '#7a7a6e' }}>· {identity.agent_role}</span>
+          <span style={{ color: 'var(--text3)' }}>· {identity.agent_role}</span>
         )}
         {live && <span style={{ marginLeft: 'auto', color: '#2d8c40', fontWeight: 600 }}>● LIVE</span>}
       </div>
@@ -145,8 +145,8 @@ function AgentActivityPanel({ entries, live }: { entries: AgentLogEntry[]; live:
           <div key={e.id} style={{ display: 'flex', gap: 9, padding: '5px 14px', fontSize: 12, alignItems: 'baseline' }}>
             <span style={{ color: confColor(e.level), fontSize: 9, marginTop: 1, flexShrink: 0 }}>●</span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ color: '#e8e4d8' }}>{e.action}</div>
-              {e.reason && <div style={{ color: '#7a7a6e', fontSize: 11, marginTop: 1 }}>{e.reason}</div>}
+              <div style={{ color: 'var(--text2)' }}>{e.action}</div>
+              {e.reason && <div style={{ color: 'var(--text3)', fontSize: 11, marginTop: 1 }}>{e.reason}</div>}
             </div>
             {e.confidence != null && (
               <span style={{
@@ -232,19 +232,19 @@ function TagForm({
       <datalist id={listId}>{options.map(o => <option key={o} value={o} />)}</datalist>
     </>
   )
-  const lbl = (t: string) => <div style={{ fontSize: 10, color: '#7a7a6e', marginBottom: 4, letterSpacing: '0.08em' }}>{t}</div>
+  const lbl = (t: string) => <div style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 4, letterSpacing: '0.08em' }}>{t}</div>
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {/* Scouting context */}
       {opponent && (
-        <div style={{ fontSize: 11, color: '#7a7a6e' }}>
-          Scouting <span style={{ color: '#f8f6f0', fontWeight: 600 }}>{opponent}</span> — tag what they do on each side of the ball.
+        <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+          Scouting <span style={{ color: 'var(--text)', fontWeight: 600 }}>{opponent}</span> — tag what they do on each side of the ball.
         </div>
       )}
 
       {/* Offense / Defense / Special Teams toggle */}
-      <div style={{ display: 'flex', background: 'rgba(255,255,255,0.05)', borderRadius: 6, padding: 3, gap: 2 }}>
+      <div style={{ display: 'flex', background: 'var(--bg3)', borderRadius: 6, padding: 3, gap: 2 }}>
         {([
           { k: 'offense', label: 'Offense', bg: '#C9A84C', fg: '#1c1c1c' },
           { k: 'defense', label: 'Defense', bg: '#1a5c2a', fg: '#f8f6f0' },
@@ -257,7 +257,7 @@ function TagForm({
               flex: 1, padding: '8px 0', fontSize: 11, fontWeight: 700, cursor: 'pointer',
               borderRadius: 4, border: 'none', textTransform: 'uppercase', letterSpacing: '0.03em',
               background: side === s.k ? s.bg : 'transparent',
-              color: side === s.k ? s.fg : '#7a7a6e',
+              color: side === s.k ? s.fg : 'var(--text3)',
               transition: 'all 0.12s',
             }}
           >
@@ -270,7 +270,7 @@ function TagForm({
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(201,168,76,0.08)', border: '1px solid rgba(201,168,76,0.2)', borderRadius: 4, padding: '6px 12px' }}>
         <Clock size={13} style={{ color: '#C9A84C' }} />
         <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 13, color: '#C9A84C' }}>{fmtTime(currentTime)}</span>
-        <span style={{ fontSize: 11, color: '#7a7a6e', marginLeft: 4 }}>current timestamp</span>
+        <span style={{ fontSize: 11, color: 'var(--text3)', marginLeft: 4 }}>current timestamp</span>
       </div>
 
       {/* Down & Distance (both sides) */}
@@ -281,8 +281,8 @@ function TagForm({
             {[1, 2, 3, 4].map(d => (
               <button key={d} onClick={() => setDown(down === d ? '' : d)}
                 style={{ flex: 1, height: 32, borderRadius: 3, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  background: down === d ? '#C9A84C' : 'rgba(255,255,255,0.05)', color: down === d ? '#1c1c1c' : '#f8f6f0',
-                  border: down === d ? 'none' : '1px solid rgba(255,255,255,0.1)' }}>{d}</button>
+                  background: down === d ? '#C9A84C' : 'var(--bg3)', color: down === d ? '#1c1c1c' : 'var(--text)',
+                  border: down === d ? 'none' : '1px solid var(--border2)' }}>{d}</button>
             ))}
           </div>
         </div>
@@ -304,20 +304,20 @@ function TagForm({
               {PERSONNEL.map(p => (
                 <button key={p} onClick={() => setPersonnel(personnel === p ? '' : p)}
                   style={{ padding: '4px 10px', borderRadius: 3, fontSize: 12, cursor: 'pointer',
-                    background: personnel === p ? 'rgba(26,92,42,0.5)' : 'rgba(255,255,255,0.05)',
-                    color: personnel === p ? '#2d8c40' : '#ede9df',
-                    border: personnel === p ? '1px solid #2d8c40' : '1px solid rgba(255,255,255,0.08)',
+                    background: personnel === p ? 'rgba(26,92,42,0.5)' : 'var(--bg3)',
+                    color: personnel === p ? '#2d8c40' : 'var(--text2)',
+                    border: personnel === p ? '1px solid #2d8c40' : '1px solid var(--border2)',
                     fontFamily: 'var(--font-dm-mono)' }}>{p}</button>
               ))}
             </div>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
             <div onClick={() => setMotion(!motion)} style={{ width: 36, height: 20, borderRadius: 10, position: 'relative', cursor: 'pointer',
-              background: motion ? '#1a5c2a' : 'rgba(255,255,255,0.1)', border: motion ? '1px solid #2d8c40' : '1px solid rgba(255,255,255,0.15)' }}>
+              background: motion ? '#1a5c2a' : 'var(--bg3)', border: motion ? '1px solid #2d8c40' : '1px solid var(--border3)' }}>
               <div style={{ position: 'absolute', top: 2, left: motion ? 16 : 2, width: 14, height: 14, borderRadius: '50%',
-                background: motion ? '#C9A84C' : '#7a7a6e', transition: 'left 0.15s' }} />
+                background: motion ? '#C9A84C' : 'var(--text3)', transition: 'left 0.15s' }} />
             </div>
-            <span style={{ color: motion ? '#f8f6f0' : '#7a7a6e' }}>Motion</span>
+            <span style={{ color: motion ? 'var(--text)' : 'var(--text3)' }}>Motion</span>
           </label>
         </>
       ) : side === 'defense' ? (
@@ -460,7 +460,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
     reset()
   }
 
-  const lbl = (t: string) => <div style={{ fontSize: 10, color: '#7a7a6e', marginBottom: 4, letterSpacing: '0.08em' }}>{t}</div>
+  const lbl = (t: string) => <div style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 4, letterSpacing: '0.08em' }}>{t}</div>
   const sel = (val: string, set: (v: string) => void, options: string[], placeholder = '—') => (
     <select value={val} onChange={e => set(e.target.value)} className="input" style={{ fontSize: 12, padding: '6px 10px', height: 36 }}>
       <option value="">{placeholder}</option>
@@ -469,7 +469,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
   )
   const pill = (active: boolean, label: string, onClick: () => void, color = '#C9A84C') => (
     <button onClick={onClick} style={{ flex: 1, padding: '7px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', borderRadius: 4,
-      border: active ? 'none' : '1px solid rgba(255,255,255,0.1)', background: active ? color : 'transparent', color: active ? '#1c1c1c' : '#f8f6f0' }}>{label}</button>
+      border: active ? 'none' : '1px solid var(--border2)', background: active ? color : 'transparent', color: active ? '#1c1c1c' : 'var(--text)' }}>{label}</button>
   )
   // A scheme dropdown that reveals a text box when 'Other' is chosen. The typed
   // description is what lands in the report. Scheme tags persist across plays.
@@ -489,13 +489,13 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {opponent && (
-        <div style={{ fontSize: 11, color: '#7a7a6e' }}>
-          Scouting <span style={{ color: '#f8f6f0', fontWeight: 600 }}>{opponent}</span> — tag shots, turnovers, deflections, and their inbound / press / last-second sets.
+        <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+          Scouting <span style={{ color: 'var(--text)', fontWeight: 600 }}>{opponent}</span> — tag shots, turnovers, deflections, and their inbound / press / last-second sets.
         </div>
       )}
 
       {/* Offense / Defense / Special Situations toggle (NO special teams in basketball) */}
-      <div style={{ display: 'flex', background: 'rgba(255,255,255,0.05)', borderRadius: 6, padding: 3, gap: 2 }}>
+      <div style={{ display: 'flex', background: 'var(--bg3)', borderRadius: 6, padding: 3, gap: 2 }}>
         {([
           { k: 'offense', label: 'Offense', bg: '#C9A84C', fg: '#1c1c1c' },
           { k: 'defense', label: 'Defense', bg: '#1a5c2a', fg: '#f8f6f0' },
@@ -503,7 +503,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
         ] as const).map(s => (
           <button key={s.k} onClick={() => setBside(s.k)}
             style={{ flex: 1, padding: '8px 0', fontSize: 11, fontWeight: 700, cursor: 'pointer', borderRadius: 4, border: 'none',
-              textTransform: 'uppercase', letterSpacing: '0.03em', background: bside === s.k ? s.bg : 'transparent', color: bside === s.k ? s.fg : '#7a7a6e' }}>
+              textTransform: 'uppercase', letterSpacing: '0.03em', background: bside === s.k ? s.bg : 'transparent', color: bside === s.k ? s.fg : 'var(--text3)' }}>
             {s.label}
           </button>
         ))}
@@ -513,7 +513,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(201,168,76,0.08)', border: '1px solid rgba(201,168,76,0.2)', borderRadius: 4, padding: '6px 12px' }}>
         <Clock size={13} style={{ color: '#C9A84C' }} />
         <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 13, color: '#C9A84C' }}>{fmtTime(currentTime)}</span>
-        <span style={{ fontSize: 11, color: '#7a7a6e', marginLeft: 4 }}>current timestamp</span>
+        <span style={{ fontSize: 11, color: 'var(--text3)', marginLeft: 4 }}>current timestamp</span>
       </div>
 
       {/* Jersey (# 0-5 rule) + Quarter — common to offense & defense */}
@@ -523,7 +523,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
             {lbl('JERSEY #')}
             <input value={jersey} onChange={e => setJersey(e.target.value)} placeholder="0-5 only"
               className="input" style={{ fontSize: 13, padding: '6px 10px', height: 36, width: '100%', border: jerseyBad ? '1px solid #b45c5c' : undefined }} />
-            {jerseyBad && <div style={{ fontSize: 10, color: '#e07070', marginTop: 3 }}>Not a legal HS number (digits 0-5 only).</div>}
+            {jerseyBad && <div style={{ fontSize: 10, color: 'var(--error)', marginTop: 3 }}>Not a legal HS number (digits 0-5 only).</div>}
           </div>
           <div>{lbl('QTR')}<input type="number" min={1} max={8} value={quarter} onChange={e => setQuarter(e.target.value === '' ? '' : Number(e.target.value))} className="input" style={{ fontSize: 13, padding: '6px 10px', height: 36, width: '100%' }} /></div>
         </div>
@@ -534,7 +534,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
           <div style={{ display: 'flex', gap: 6 }}>{pill(offAction === 'shot', 'Shot', () => setOffAction('shot'))}{pill(offAction === 'turnover', 'Turnover', () => setOffAction('turnover'), '#b45c5c')}</div>
           {offAction === 'shot' ? (
             <>
-              <div>{lbl('SHOT ZONE')}{sel(zone, setZone, BB_ZONES)}<div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 3 }}>{BB_THREE.has(zone) ? '3-point' : '2-point'}</div></div>
+              <div>{lbl('SHOT ZONE')}{sel(zone, setZone, BB_ZONES)}<div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 3 }}>{BB_THREE.has(zone) ? '3-point' : '2-point'}</div></div>
               <div>{lbl('ORIGIN')}{sel(origin, setOrigin, BB_ORIGINS)}</div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
                 <input type="checkbox" checked={made} onChange={e => setMade(e.target.checked)} /><span style={{ color: made ? '#2d8c40' : '#7a7a6e', fontWeight: 600 }}>{made ? 'MADE' : 'Missed'}</span>
@@ -551,12 +551,12 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {(['shot', 'deflection', 'steal', 'block', 'rebound'] as const).map(a => (
               <button key={a} onClick={() => setDefAction(a)} style={{ flex: '1 0 30%', padding: '6px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', borderRadius: 4,
-                border: defAction === a ? 'none' : '1px solid rgba(255,255,255,0.1)', background: defAction === a ? '#1a5c2a' : 'transparent', color: defAction === a ? '#f8f6f0' : '#7a7a6e', textTransform: 'capitalize' }}>{a === 'shot' ? 'Shot allowed' : a}</button>
+                border: defAction === a ? 'none' : '1px solid var(--border2)', background: defAction === a ? '#1a5c2a' : 'transparent', color: defAction === a ? '#f8f6f0' : 'var(--text3)', textTransform: 'capitalize' }}>{a === 'shot' ? 'Shot allowed' : a}</button>
             ))}
           </div>
           {defAction === 'shot' && (
             <>
-              <div>{lbl('SHOT ZONE (opponent)')}{sel(zone, setZone, BB_ZONES)}<div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 3 }}>{BB_THREE.has(zone) ? '3-point' : '2-point'}</div></div>
+              <div>{lbl('SHOT ZONE (opponent)')}{sel(zone, setZone, BB_ZONES)}<div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 3 }}>{BB_THREE.has(zone) ? '3-point' : '2-point'}</div></div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
                 <input type="checkbox" checked={made} onChange={e => setMade(e.target.checked)} /><span style={{ color: made ? '#2d8c40' : '#7a7a6e', fontWeight: 600 }}>{made ? 'MADE (they scored)' : 'Missed (stop)'}</span>
               </label>
@@ -570,7 +570,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
               </label>
             </>
           )}
-          <div>{lbl('DEFENSIVE RESULT (how the possession ended)')}{sel(defResult, setDefResult, BB_DEF_RESULTS)}<div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 3 }}>powers defensive success rate &amp; turnovers-forced per scheme in the report</div></div>
+          <div>{lbl('DEFENSIVE RESULT (how the possession ended)')}{sel(defResult, setDefResult, BB_DEF_RESULTS)}<div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 3 }}>powers defensive success rate &amp; turnovers-forced per scheme in the report</div></div>
           {schemeField('DEFENSE', defScheme, setDefScheme, defSchemeOther, setDefSchemeOther, BB_DEFENSES)}
           {schemeField('PRESS (if pressing)', pressType, setPressType, pressTypeOther, setPressTypeOther, BB_PRESSES)}
         </>
@@ -587,7 +587,7 @@ function BasketballTagForm({ currentTime, onSave, saving, opponent }: {
             <div>{lbl('RESULT')}{sel(sitResult, setSitResult, BB_SIT_RESULTS)}</div>
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
-            <input type="checkbox" checked={lateClose} onChange={e => setLateClose(e.target.checked)} /><span style={{ color: lateClose ? '#C9A84C' : '#7a7a6e' }}>Late &amp; close (final 30s, within 3)</span>
+            <input type="checkbox" checked={lateClose} onChange={e => setLateClose(e.target.checked)} /><span style={{ color: lateClose ? '#C9A84C' : 'var(--text3)' }}>Late &amp; close (final 30s, within 3)</span>
           </label>
         </>
       )}
@@ -617,17 +617,17 @@ function SavedRuns({
   onDelete: (id: string) => void
 }) {
   return (
-    <div style={{ border: '1px solid #44443c', borderRadius: 8, padding: '12px 14px', marginBottom: 14, background: '#26261f' }}>
+    <div style={{ border: '1px solid var(--border2)', borderRadius: 8, padding: '12px 14px', marginBottom: 14, background: 'var(--bg2)' }}>
       <div style={{ fontSize: 12, fontWeight: 800, color: '#C9A84C', letterSpacing: '0.04em', marginBottom: 4 }}>
         SAVED RUNS
       </div>
-      <div style={{ fontSize: 11.5, color: '#a8a89c', marginBottom: 10 }}>
+      <div style={{ fontSize: 11.5, color: 'var(--text2)', marginBottom: 10 }}>
         The play log below is your current take ({runs.current_play_count} plays). Every earlier take is kept here — nothing you paid for is lost. Restore one to make it live, or delete a take you do not want.
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {runs.archived_runs.map(a => (
-          <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '7px 10px', border: '1px solid #3a3a32', borderRadius: 6, background: '#1f1f19' }}>
-            <span style={{ fontSize: 12.5, color: '#f0eee6', fontWeight: 600 }}>{a.label || `${a.play_count} plays`}</span>
+          <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg)' }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text)', fontWeight: 600 }}>{a.label || `${a.play_count} plays`}</span>
             <span style={{ display: 'flex', gap: 8 }}>
               <button
                 onClick={() => onRestore(a.id)}
@@ -738,7 +738,7 @@ function PlayLog({
 
   if (events.length === 0) {
     return (
-      <div style={{ textAlign: 'center', color: '#7a7a6e', padding: '32px 0', fontSize: 13 }}>
+      <div style={{ textAlign: 'center', color: 'var(--text3)', padding: '32px 0', fontSize: 13 }}>
         No plays tagged yet. Pause the video and click TAG PLAY.
       </div>
     )
@@ -757,8 +757,8 @@ function PlayLog({
           : [['all', 'All'], ['offense', 'Off'], ['defense', 'Def'], ['special_teams', 'ST']]) as [('all' | 'offense' | 'defense' | 'special_teams'), string][]).map(([k, label]) => (
           <button key={k} onClick={() => setFilter(k)}
             style={{ flex: 1, padding: '4px 0', fontSize: 10, fontWeight: 600, cursor: 'pointer', borderRadius: 3,
-              background: filter === k ? 'rgba(201,168,76,0.2)' : 'rgba(255,255,255,0.04)',
-              color: filter === k ? '#C9A84C' : '#7a7a6e', border: 'none', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              background: filter === k ? 'rgba(201,168,76,0.2)' : 'var(--bg3)',
+              color: filter === k ? '#C9A84C' : 'var(--text3)', border: 'none', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             {label}
           </button>
         ))}
@@ -766,8 +766,8 @@ function PlayLog({
           disabled={highlightCount === 0 && !onlyHighlights}
           style={{ flex: '0 0 auto', padding: '4px 8px', fontSize: 10, fontWeight: 700, cursor: highlightCount === 0 && !onlyHighlights ? 'default' : 'pointer', borderRadius: 3,
             display: 'flex', alignItems: 'center', gap: 3, opacity: highlightCount === 0 && !onlyHighlights ? 0.4 : 1,
-            background: onlyHighlights ? 'rgba(201,168,76,0.25)' : 'rgba(255,255,255,0.04)',
-            color: onlyHighlights ? '#C9A84C' : '#7a7a6e', border: 'none', letterSpacing: '0.05em' }}>
+            background: onlyHighlights ? 'rgba(201,168,76,0.25)' : 'var(--bg3)',
+            color: onlyHighlights ? '#C9A84C' : 'var(--text3)', border: 'none', letterSpacing: '0.05em' }}>
           <Star size={11} fill={onlyHighlights ? '#C9A84C' : 'none'} /> {highlightCount}
         </button>
       </div>
@@ -804,13 +804,13 @@ function PlayLog({
               )}
               {ev.side === 'defense' ? (
                 <>
-                  <div style={{ fontSize: 9, color: '#7a7a6e', letterSpacing: '0.06em' }}>DEFENSE RESULT · SCHEME · PRESS</div>
+                  <div style={{ fontSize: 9, color: 'var(--text3)', letterSpacing: '0.06em' }}>DEFENSE RESULT · SCHEME · PRESS</div>
                   {xsel('defensive_result', BB_DEF_RESULTS)}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>{xsel('defensive_scheme', BB_DEFENSES)}{xsel('press_type', BB_PRESSES)}</div>
                 </>
               ) : ev.event_type !== 'special_situation' ? (
                 <>
-                  <div style={{ fontSize: 9, color: '#7a7a6e', letterSpacing: '0.06em' }}>OFFENSIVE SET · PRESS BREAK</div>
+                  <div style={{ fontSize: 9, color: 'var(--text3)', letterSpacing: '0.06em' }}>OFFENSIVE SET · PRESS BREAK</div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>{xfree('offensive_set', 'dl-bb-offset', BB_OFFENSIVE_SETS)}{xfree('press_break_action', 'dl-bb-pbreak', BB_PRESS_BREAKS)}</div>
                 </>
               ) : null}
@@ -856,15 +856,15 @@ function PlayLog({
         </div>
       ) : (
         // ── Read-only row ──
-        <div key={ev.id} style={{ background: ev.is_highlight ? 'rgba(201,168,76,0.08)' : 'rgba(255,255,255,0.03)', borderRadius: 4, border: ev.is_highlight ? '1px solid rgba(201,168,76,0.35)' : '1px solid rgba(255,255,255,0.05)' }}>
+        <div key={ev.id} style={{ background: ev.is_highlight ? 'rgba(201,168,76,0.08)' : 'rgba(255,255,255,0.03)', borderRadius: 4, border: ev.is_highlight ? '1px solid rgba(201,168,76,0.35)' : '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px' }}>
-          <span style={{ fontSize: 11, color: '#7a7a6e', width: 24, textAlign: 'right', flexShrink: 0 }}>{i + 1}</span>
+          <span style={{ fontSize: 11, color: 'var(--text3)', width: 24, textAlign: 'right', flexShrink: 0 }}>{i + 1}</span>
           <button onClick={() => ev.time_seconds != null && onSeek(ev.time_seconds)}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#C9A84C', padding: 0, fontFamily: 'var(--font-dm-mono)', fontSize: 12, flexShrink: 0 }}>
             {fmtTime(ev.time_seconds)}
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, color: '#f8f6f0', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ fontSize: 12, color: 'var(--text)', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {(() => {
                 const isDef = ev.side === 'defense', isSt = ev.side === 'special_teams'
                 const bg = isDef ? 'rgba(26,92,42,0.4)' : isSt ? 'rgba(61,90,128,0.4)' : 'rgba(201,168,76,0.2)'
@@ -879,11 +879,11 @@ function PlayLog({
                 const clean = (s: any) => String(s).replace(/_/g, ' ')
                 return (
                   <>
-                    <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.06em', padding: '1px 5px', borderRadius: 3, background: 'rgba(255,255,255,0.06)', color: '#ede9df' }}>{clean(et).toUpperCase()}</span>
+                    <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.06em', padding: '1px 5px', borderRadius: 3, background: 'var(--bg3)', color: 'var(--text2)' }}>{clean(et).toUpperCase()}</span>
                     {et === 'shot' && (
                       <>
                         {x.shot_zone && <span>{x.shot_zone}</span>}
-                        {x.shot_type && <span style={{ color: '#7a7a6e' }}>{x.shot_type}</span>}
+                        {x.shot_type && <span style={{ color: 'var(--text3)' }}>{x.shot_type}</span>}
                         <span style={{ color: made ? '#2d8c40' : '#b45c5c', fontWeight: 600 }}>{made ? 'made' : 'missed'}</span>
                       </>
                     )}
@@ -892,16 +892,16 @@ function PlayLog({
                     {et === 'special_situation' && (
                       <>
                         {x.situation_type && <span style={{ color: '#C9A84C' }}>{x.situation_type}</span>}
-                        {x.primary_action && <span style={{ color: '#ede9df' }}>{x.primary_action}</span>}
-                        {ev.result && <span style={{ color: '#7a7a6e' }}>{clean(ev.result)}</span>}
+                        {x.primary_action && <span style={{ color: 'var(--text2)' }}>{x.primary_action}</span>}
+                        {ev.result && <span style={{ color: 'var(--text3)' }}>{clean(ev.result)}</span>}
                       </>
                     )}
-                    {x.offensive_set && <span style={{ color: '#7a7a6e', fontStyle: 'italic' }}>{x.offensive_set}</span>}
-                    {x.defensive_scheme && <span style={{ color: '#7a7a6e', fontStyle: 'italic' }}>{x.defensive_scheme}</span>}
+                    {x.offensive_set && <span style={{ color: 'var(--text3)', fontStyle: 'italic' }}>{x.offensive_set}</span>}
+                    {x.defensive_scheme && <span style={{ color: 'var(--text3)', fontStyle: 'italic' }}>{x.defensive_scheme}</span>}
                     {x.press_type && <span style={{ color: '#e0a060', fontStyle: 'italic' }}>press: {x.press_type}</span>}
                     {x.press_break_action && <span style={{ color: '#7ea0d0', fontStyle: 'italic' }}>break: {x.press_break_action}</span>}
-                    {x.quarter != null && x.quarter !== '' && <span style={{ fontSize: 10, color: '#7a7a6e' }}>Q{x.quarter}</span>}
-                    {ev.player && <span style={{ fontSize: 10, color: '#7a7a6e' }}>#{ev.player}</span>}
+                    {x.quarter != null && x.quarter !== '' && <span style={{ fontSize: 10, color: 'var(--text3)' }}>Q{x.quarter}</span>}
+                    {ev.player && <span style={{ fontSize: 10, color: 'var(--text3)' }}>#{ev.player}</span>}
                   </>
                 )
               })() : (
@@ -910,23 +910,23 @@ function PlayLog({
                   {ev.side === 'defense' ? (
                     <>
                       {ev.defensive_front && <span>{ev.defensive_front}</span>}
-                      {ev.coverage && <span style={{ color: '#ede9df' }}>{ev.coverage}</span>}
+                      {ev.coverage && <span style={{ color: 'var(--text2)' }}>{ev.coverage}</span>}
                       {ev.blitz && ev.blitz !== 'None' && <span style={{ color: '#e07070' }}>{ev.blitz} blitz</span>}
                     </>
                   ) : ev.side === 'special_teams' ? (
                     <>
                       {ev.play_type && <span style={{ color: '#7ea0d0' }}>{ev.play_type}</span>}
-                      {ev.formation && <span style={{ color: '#7a7a6e' }}>{ev.formation}</span>}
+                      {ev.formation && <span style={{ color: 'var(--text3)' }}>{ev.formation}</span>}
                     </>
                   ) : (
                     <>
                       {ev.formation && <span>{ev.formation}</span>}
-                      {ev.play_type && <span style={{ color: '#ede9df' }}>{ev.play_type}</span>}
-                      {ev.motion && <span style={{ fontSize: 10, color: '#7a7a6e', fontStyle: 'italic' }}>motion</span>}
+                      {ev.play_type && <span style={{ color: 'var(--text2)' }}>{ev.play_type}</span>}
+                      {ev.motion && <span style={{ fontSize: 10, color: 'var(--text3)', fontStyle: 'italic' }}>motion</span>}
                     </>
                   )}
                   {ev.result && <span style={{ color: ev.result === 'Touchdown' ? '#2d8c40' : ev.result === 'Interception' || ev.result === 'Fumble' ? '#e07070' : '#7a7a6e' }}>{ev.result}</span>}
-                  {ev.yards_gained != null && <span style={{ color: '#7a7a6e' }}>{ev.yards_gained > 0 ? '+' : ''}{ev.yards_gained} yds</span>}
+                  {ev.yards_gained != null && <span style={{ color: 'var(--text3)' }}>{ev.yards_gained > 0 ? '+' : ''}{ev.yards_gained} yds</span>}
                 </>
               )}
               {ev.extra_data?.auto_detected && (
@@ -940,10 +940,10 @@ function PlayLog({
           <button onClick={() => (noteId === ev.id ? setNoteId(null) : openNote(ev))} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, flexShrink: 0 }} title={ev.coach_note ? 'Edit note' : 'Add note'}>
             <StickyNote size={13} color={ev.coach_note ? '#C9A84C' : '#7a7a6e'} />
           </button>
-          <button onClick={() => startEdit(ev)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a6e', padding: 4, flexShrink: 0 }} title="Edit">
+          <button onClick={() => startEdit(ev)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text3)', padding: 4, flexShrink: 0 }} title="Edit">
             <Pencil size={12} />
           </button>
-          <button onClick={() => onDelete(ev.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#7a7a6e', padding: 4, flexShrink: 0 }} title="Delete">
+          <button onClick={() => onDelete(ev.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text3)', padding: 4, flexShrink: 0 }} title="Delete">
             <Trash2 size={13} />
           </button>
           </div>
@@ -1091,7 +1091,7 @@ function CutUps({ events, videoRef, sport }: {
 
   if (!clipable.length) {
     return (
-      <div style={{ textAlign: 'center', color: '#7a7a6e', padding: '32px 0', fontSize: 13 }}>
+      <div style={{ textAlign: 'center', color: 'var(--text3)', padding: '32px 0', fontSize: 13 }}>
         No plays with timestamps yet. Tag plays (or run AI detection), then build cut-ups here.
       </div>
     )
@@ -1110,8 +1110,8 @@ function CutUps({ events, videoRef, sport }: {
             style={{
               padding: '5px 9px', fontSize: 10, fontWeight: 700, cursor: 'pointer', borderRadius: 4, border: 'none',
               letterSpacing: '0.04em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 4,
-              background: dim === k ? 'rgba(201,168,76,0.2)' : 'rgba(255,255,255,0.04)',
-              color: dim === k ? '#C9A84C' : '#7a7a6e',
+              background: dim === k ? 'rgba(201,168,76,0.2)' : 'var(--bg3)',
+              color: dim === k ? '#C9A84C' : 'var(--text3)',
             }}>{k === 'highlight' && <Star size={10} fill={dim === k ? '#C9A84C' : 'none'} />}{label}</button>
         ))}
       </div>
@@ -1124,26 +1124,26 @@ function CutUps({ events, videoRef, sport }: {
               <button key={val} onClick={() => selectValue(val)}
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
-                  background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)',
-                  borderRadius: 4, padding: '9px 12px', cursor: 'pointer', color: '#ede9df', fontSize: 13,
+                  background: 'var(--bg3)', border: '1px solid var(--border)',
+                  borderRadius: 4, padding: '9px 12px', cursor: 'pointer', color: 'var(--text2)', fontSize: 13,
                 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Film size={13} style={{ color: '#C9A84C' }} />{val}</span>
-                <span style={{ fontSize: 11, color: '#7a7a6e' }}>{evs.length} clip{evs.length !== 1 ? 's' : ''}</span>
+                <span style={{ fontSize: 11, color: 'var(--text3)' }}>{evs.length} clip{evs.length !== 1 ? 's' : ''}</span>
               </button>
             ))}
           </div>
         ) : (
-          <div style={{ fontSize: 12, color: '#7a7a6e', padding: '12px 0' }}>No plays carry this tag yet.</div>
+          <div style={{ fontSize: 12, color: 'var(--text3)', padding: '12px 0' }}>No plays carry this tag yet.</div>
         )
       ) : (
         // ── Playlist for the selected value ──
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button onClick={() => { setValue(null); stop() }} style={{ background: 'none', border: 'none', color: '#7a7a6e', cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button onClick={() => { setValue(null); stop() }} style={{ background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
               <ChevronLeft size={13} /> All
             </button>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#f8f6f0' }}>{value}</span>
-            <span style={{ fontSize: 11, color: '#7a7a6e' }}>{clips.length} clip{clips.length !== 1 ? 's' : ''}</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{value}</span>
+            <span style={{ fontSize: 11, color: 'var(--text3)' }}>{clips.length} clip{clips.length !== 1 ? 's' : ''}</span>
           </div>
 
           {/* Transport */}
@@ -1172,12 +1172,12 @@ function CutUps({ events, videoRef, sport }: {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left',
                   background: playing && i === idx ? 'rgba(201,168,76,0.15)' : 'rgba(255,255,255,0.03)',
-                  border: playing && i === idx ? '1px solid rgba(201,168,76,0.4)' : '1px solid rgba(255,255,255,0.05)',
+                  border: playing && i === idx ? '1px solid rgba(201,168,76,0.4)' : '1px solid var(--border)',
                   borderRadius: 4, padding: '7px 10px', cursor: 'pointer',
                 }}>
-                <span style={{ fontSize: 11, color: '#7a7a6e', width: 20, flexShrink: 0 }}>{i + 1}</span>
+                <span style={{ fontSize: 11, color: 'var(--text3)', width: 20, flexShrink: 0 }}>{i + 1}</span>
                 <span style={{ fontSize: 12, color: '#C9A84C', fontFamily: 'var(--font-dm-mono)', flexShrink: 0 }}>{fmtTime(c.ev.time_seconds)}</span>
-                <span style={{ fontSize: 12, color: '#ede9df', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clipLabel(c.ev)}</span>
+                <span style={{ fontSize: 12, color: 'var(--text2)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{clipLabel(c.ev)}</span>
                 {playing && i === idx && <span style={{ fontSize: 9, color: '#C9A84C', letterSpacing: '0.08em', flexShrink: 0 }}>NOW</span>}
               </button>
             ))}
@@ -1198,17 +1198,17 @@ function PlayersPanel({ gameId }: { gameId: string }) {
   }, [gameId])
 
   if (loading) return <div style={{ textAlign: 'center', padding: 24 }}><Loader2 size={20} style={{ color: '#C9A84C', animation: 'spin 1s linear infinite' }} /></div>
-  if (!data) return <div style={{ fontSize: 12, color: '#7a7a6e', padding: 8 }}>Could not load players.</div>
+  if (!data) return <div style={{ fontSize: 12, color: 'var(--text3)', padding: 8 }}>Could not load players.</div>
 
   const cov = data.coverage || {}
   const players = data.by_player || []
 
   if (!data.tracked || !players.length) {
     return (
-      <div style={{ fontSize: 12, color: '#ede9df', lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.6 }}>
         <div style={{ fontWeight: 700, color: '#C9A84C', marginBottom: 8 }}>Players by jersey number</div>
-        <p style={{ color: '#7a7a6e' }}>{data.note || 'No readable jersey numbers on this film yet.'}</p>
-        <p style={{ color: '#7a7a6e', fontSize: 11, marginTop: 8 }}>
+        <p style={{ color: 'var(--text3)' }}>{data.note || 'No readable jersey numbers on this film yet.'}</p>
+        <p style={{ color: 'var(--text3)', fontSize: 11, marginTop: 8 }}>
           The AI only tags a player when it can actually read the number on the jersey. On a wide press-box angle that is often not possible. Tighter end-zone or sideline film reads far more numbers.
         </p>
       </div>
@@ -1216,33 +1216,33 @@ function PlayersPanel({ gameId }: { gameId: string }) {
   }
 
   return (
-    <div style={{ fontSize: 12, color: '#ede9df' }}>
+    <div style={{ fontSize: 12, color: 'var(--text2)' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
         <span style={{ fontWeight: 700, color: '#C9A84C' }}>Players by jersey number</span>
-        <span style={{ fontSize: 11, color: '#7a7a6e', marginLeft: 'auto' }}>
+        <span style={{ fontSize: 11, color: 'var(--text3)', marginLeft: 'auto' }}>
           {cov.events_with_players} of {cov.total_events} plays had a readable number ({cov.pct}%)
         </span>
       </div>
       <div>
         {players.map((p: any) => (
-          <div key={`${p.team}-${p.jersey}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+          <div key={`${p.team}-${p.jersey}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
             <div style={{ minWidth: 44, textAlign: 'center' }}>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#f8f6f0', lineHeight: 1 }}>#{p.jersey}</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', lineHeight: 1 }}>#{p.jersey}</div>
               <div style={{ fontSize: 9, color: p.team === 'defense' ? '#9aa6c9' : '#7fb88a', textTransform: 'uppercase', fontWeight: 700 }}>{p.team || ''}</div>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11, color: '#b8b8aa' }}>
+              <div style={{ fontSize: 11, color: 'var(--text2)' }}>
                 {Object.entries(p.roles || {}).slice(0, 4).map(([r, n]: any) => `${r} ×${n}`).join(' · ') || '—'}
               </div>
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: '#C9A84C' }}>{p.appearances}</div>
-              <div style={{ fontSize: 9, color: '#7a7a6e' }}>plays{p.as_primary ? ` · ${p.as_primary} as main` : ''}</div>
+              <div style={{ fontSize: 9, color: 'var(--text3)' }}>plays{p.as_primary ? ` · ${p.as_primary} as main` : ''}</div>
             </div>
           </div>
         ))}
       </div>
-      <p style={{ fontSize: 10, color: '#7a7a6e', marginTop: 10 }}>{data.note}</p>
+      <p style={{ fontSize: 10, color: 'var(--text3)', marginTop: 10 }}>{data.note}</p>
     </div>
   )
 }
@@ -1257,7 +1257,7 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
 
   if (loading) return <div style={{ textAlign: 'center', padding: 24 }}><Loader2 size={20} style={{ color: '#C9A84C', animation: 'spin 1s linear infinite' }} /></div>
   if (!data || !data.ready) {
-    return <div style={{ fontSize: 12, color: '#7a7a6e', padding: 8 }}>{data?.reason || 'No tendencies yet. Break down the film first.'}</div>
+    return <div style={{ fontSize: 12, color: 'var(--text3)', padding: 8 }}>{data?.reason || 'No tendencies yet. Break down the film first.'}</div>
   }
 
   // This inline panel is a football breakdown (run/pass, formations, down & distance).
@@ -1266,9 +1266,9 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
   // rendering football labels over basketball data.
   if (sport === 'basketball') {
     return (
-      <div style={{ fontSize: 12, color: '#ede9df', lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.6 }}>
         <div style={{ fontWeight: 700, color: '#C9A84C', marginBottom: 8 }}>Basketball Breakdown</div>
-        <p style={{ color: '#a8a396', marginBottom: 10 }}>
+        <p style={{ color: 'var(--text2)', marginBottom: 10 }}>
           Possession control, turnover profile, shot selection (2PT/3PT), pace, and the scoring-zone
           heat map are built into the scouting report for this film — plus per-player intel.
         </p>
@@ -1285,14 +1285,14 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
 
   const Bars = ({ obj, total, color = '#C9A84C' }: { obj: any; total: number; color?: string }) => {
     const entries = Object.entries(obj || {}).slice(0, 6) as [string, number][]
-    if (!entries.length) return <div style={{ fontSize: 11, color: '#7a7a6e' }}>—</div>
+    if (!entries.length) return <div style={{ fontSize: 11, color: 'var(--text3)' }}>—</div>
     const max = Math.max(...entries.map(([, v]) => v), 1)
     return (<div>{entries.map(([k, v]) => (
       <div key={k} style={{ marginBottom: 5 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#b8b8aa' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text2)' }}>
           <span>{k}</span><span>{v}{total ? ` · ${Math.round(v / total * 100)}%` : ''}</span>
         </div>
-        <div style={{ height: 4, background: 'rgba(255,255,255,0.07)', borderRadius: 2, marginTop: 2 }}>
+        <div style={{ height: 4, background: 'var(--bg3)', borderRadius: 2, marginTop: 2 }}>
           <div style={{ height: 4, width: `${v / max * 100}%`, background: color, borderRadius: 2 }} />
         </div>
       </div>
@@ -1311,11 +1311,11 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
     </div>
   )
   const stat = (label: string, val: any, suffix = '') => (
-    <div><div style={{ fontSize: 18, fontWeight: 700, color: '#f8f6f0' }}>{val}{suffix}</div><div style={{ fontSize: 10, color: '#7a7a6e' }}>{label}</div></div>
+    <div><div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{val}{suffix}</div><div style={{ fontSize: 10, color: 'var(--text3)' }}>{label}</div></div>
   )
 
   return (
-    <div style={{ fontSize: 12, color: '#ede9df' }}>
+    <div style={{ fontSize: 12, color: 'var(--text2)' }}>
       {!data.team_colors_set && (
         <div style={{ background: 'rgba(224,168,80,0.1)', border: '1px solid rgba(224,168,80,0.3)', borderRadius: 6, padding: '8px 12px', marginBottom: 12, fontSize: 11, color: '#e0c080' }}>
           Heads up: no team colors set, so these tendencies may mix both teams. Set colors above and re-run for a clean, single-team breakdown.
@@ -1336,10 +1336,10 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
       {downRows.length > 0 && (
         <Section title="Run / pass by down & distance">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '3px 10px', fontSize: 11 }}>
-            <div style={{ color: '#7a7a6e' }}></div><div style={{ color: '#7a7a6e' }}>plays</div><div style={{ color: '#7a7a6e' }}>run/pass</div><div style={{ color: '#7a7a6e' }}>yds</div>
+            <div style={{ color: 'var(--text3)' }}></div><div style={{ color: 'var(--text3)' }}>plays</div><div style={{ color: 'var(--text3)' }}>run/pass</div><div style={{ color: 'var(--text3)' }}>yds</div>
             {downRows.map(([label, d]) => (
               <Fragment key={label}>
-                <div style={{ color: '#e8e4d8' }}>{label}</div>
+                <div style={{ color: 'var(--text2)' }}>{label}</div>
                 <div>{d.count}</div>
                 <div><span style={{ color: '#7fb88a' }}>{d.run_pct}%</span> / <span style={{ color: '#d8a86a' }}>{d.pass_pct}%</span></div>
                 <div>{d.avg_yards}</div>
@@ -1356,8 +1356,8 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
 
       {off.red_zone && off.red_zone.total > 0 && (
         <Section title={`Red zone — ${off.red_zone.total} plays`}>
-          <div style={{ fontSize: 11, color: '#b8b8aa' }}>
-            run <b style={{ color: '#f0eee6' }}>{off.red_zone.run_pct}%</b> / pass <b style={{ color: '#f0eee6' }}>{off.red_zone.pass_pct}%</b>
+          <div style={{ fontSize: 11, color: 'var(--text2)' }}>
+            run <b style={{ color: 'var(--text)' }}>{off.red_zone.run_pct}%</b> / pass <b style={{ color: 'var(--text)' }}>{off.red_zone.pass_pct}%</b>
             {off.red_zone.scoring_plays != null && <> · {off.red_zone.scoring_plays} scores</>}
           </div>
         </Section>
@@ -1375,7 +1375,7 @@ function TendenciesPanel({ gameId, sport }: { gameId: string; sport?: string }) 
         </Section>
       )}
 
-      <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 8 }}>
+      <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 6, borderTop: '1px solid var(--border)', paddingTop: 8 }}>
         Confidence: {data.data_confidence?.confidence_band || 'unknown'}. These numbers come straight from the detected plays, no AI write-up needed. Tag plays or set team colors to sharpen them.
       </div>
     </div>
@@ -1396,14 +1396,14 @@ function AccuracyPanel({ gameId }: { gameId: string }) {
 
   if (!data || !data.ready) {
     return (
-      <div style={{ fontSize: 12, color: '#ede9df', lineHeight: 1.6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.6 }}>
         <div style={{ fontWeight: 700, color: '#C9A84C', marginBottom: 8 }}>Accuracy Benchmark</div>
-        <p style={{ color: '#7a7a6e', marginBottom: 10 }}>{data?.reason || 'Could not load.'}</p>
-        <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 6, padding: 10, marginBottom: 10 }}>
-          <div>Coach-verified plays: <b style={{ color: '#f8f6f0' }}>{data?.truth_plays ?? 0}</b></div>
-          <div>AI plays: <b style={{ color: '#f8f6f0' }}>{data?.ai_plays ?? 0}</b></div>
+        <p style={{ color: 'var(--text3)', marginBottom: 10 }}>{data?.reason || 'Could not load.'}</p>
+        <div style={{ background: 'var(--bg3)', borderRadius: 6, padding: 10, marginBottom: 10 }}>
+          <div>Coach-verified plays: <b style={{ color: 'var(--text)' }}>{data?.truth_plays ?? 0}</b></div>
+          <div>AI plays: <b style={{ color: 'var(--text)' }}>{data?.ai_plays ?? 0}</b></div>
         </div>
-        <p style={{ color: '#7a7a6e', fontSize: 11 }}>
+        <p style={{ color: 'var(--text3)', fontSize: 11 }}>
           <b>How it works:</b> Tag this game yourself (the plays you tag yourself), then have the AI break down the film.
           We compare the two and score how accurate the AI is.
         </p>
@@ -1413,10 +1413,10 @@ function AccuracyPanel({ gameId }: { gameId: string }) {
   }
 
   const big = (label: string, pct: number, hint: string, color: string) => (
-    <div style={{ flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 6, padding: '10px 8px', textAlign: 'center' }}>
+    <div style={{ flex: 1, background: 'var(--bg3)', borderRadius: 6, padding: '10px 8px', textAlign: 'center' }}>
       <div style={{ fontSize: 26, fontWeight: 700, color, fontFamily: 'var(--font-bebas)' }}>{pct}%</div>
-      <div style={{ fontSize: 10, color: '#f8f6f0', fontWeight: 600 }}>{label}</div>
-      <div style={{ fontSize: 9, color: '#7a7a6e', marginTop: 2 }}>{hint}</div>
+      <div style={{ fontSize: 10, color: 'var(--text)', fontWeight: 600 }}>{label}</div>
+      <div style={{ fontSize: 9, color: 'var(--text3)', marginTop: 2 }}>{hint}</div>
     </div>
   )
   const attrLabel: Record<string, string> = {
@@ -1425,14 +1425,14 @@ function AccuracyPanel({ gameId }: { gameId: string }) {
   }
 
   return (
-    <div style={{ fontSize: 12, color: '#ede9df', display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div style={{ fontSize: 12, color: 'var(--text2)', display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ fontWeight: 700, color: '#C9A84C' }}>AI Accuracy vs Your Tags</div>
       <div style={{ display: 'flex', gap: 8 }}>
         {big('Plays Caught', data.recall_pct, `${data.matched}/${data.truth_plays} of yours`, '#2d8c40')}
         {big('How Many Right', data.precision_pct, 'AI plays real', '#C9A84C')}
       </div>
-      <div style={{ fontSize: 11, color: '#7a7a6e', lineHeight: 1.6 }}>
-        Compared against the <b style={{ color: '#ede9df' }}>{data.truth_plays}</b> plays you tagged.
+      <div style={{ fontSize: 11, color: 'var(--text3)', lineHeight: 1.6 }}>
+        Compared against the <b style={{ color: 'var(--text2)' }}>{data.truth_plays}</b> plays you tagged.
         AI missed <b style={{ color: data.missed > 0 ? '#e07070' : '#2d8c40' }}>{data.missed}</b> of them
         and had <b style={{ color: data.false_positives > 0 ? '#e0a050' : '#2d8c40' }}>{data.false_positives}</b> extra plays that matched none of yours
         {data.scoped_to_tags && data.window && (
@@ -1440,13 +1440,13 @@ function AccuracyPanel({ gameId }: { gameId: string }) {
         )}.
       </div>
       <div>
-        <div style={{ fontSize: 10, color: '#7a7a6e', letterSpacing: '0.08em', marginBottom: 6 }}>ATTRIBUTE ACCURACY (on matched plays)</div>
+        <div style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.08em', marginBottom: 6 }}>ATTRIBUTE ACCURACY (on matched plays)</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {Object.entries(data.attribute_accuracy).map(([k, v]: any) => v.total > 0 && (
             <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-              <span style={{ color: '#ede9df' }}>{attrLabel[k] || k}</span>
+              <span style={{ color: 'var(--text2)' }}>{attrLabel[k] || k}</span>
               <span style={{ color: v.pct >= 80 ? '#2d8c40' : v.pct >= 50 ? '#C9A84C' : '#e07070', fontWeight: 600 }}>
-                {v.pct}% <span style={{ color: '#7a7a6e', fontWeight: 400 }}>({v.agree}/{v.total})</span>
+                {v.pct}% <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({v.agree}/{v.total})</span>
               </span>
             </div>
           ))}
@@ -1498,19 +1498,19 @@ function EnrichCsvPanel({ gameId, onDone }: { gameId: string; onDone: (msg: stri
   }
 
   return (
-    <div style={{ marginBottom: 10, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, overflow: 'hidden' }}>
+    <div style={{ marginBottom: 10, border: '1px solid var(--border2)', borderRadius: 6, overflow: 'hidden' }}>
       <button onClick={() => setOpen(o => !o)}
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer',
-          background: 'rgba(255,255,255,0.03)', border: 'none', color: '#ede9df', fontSize: 11, fontWeight: 700, letterSpacing: '0.04em' }}>
+          background: 'var(--bg3)', border: 'none', color: 'var(--text2)', fontSize: 11, fontWeight: 700, letterSpacing: '0.04em' }}>
         <FileText size={12} style={{ color: '#C9A84C' }} />
         ADD DOWN &amp; DISTANCE (CSV)
-        <span style={{ marginLeft: 'auto', color: '#7a7a6e' }}>{open ? '−' : '+'}</span>
+        <span style={{ marginLeft: 'auto', color: 'var(--text3)' }}>{open ? '−' : '+'}</span>
       </button>
       {open && (
-        <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11, color: '#a8a396' }}>
+        <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11, color: 'var(--text2)' }}>
           <p style={{ lineHeight: 1.5 }}>
             No scoreboard on the film? Add situational data to the detected plays without re-tagging.
-            Download the template, fill <span style={{ color: '#ede9df' }}>DOWN</span> and <span style={{ color: '#ede9df' }}>DISTANCE</span> from
+            Download the template, fill <span style={{ color: 'var(--text2)' }}>DOWN</span> and <span style={{ color: 'var(--text2)' }}>DISTANCE</span> from
             the film (drive-starts and third downs are enough — the rest is inferred), and upload it back.
           </p>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -1524,13 +1524,13 @@ function EnrichCsvPanel({ gameId, onDone }: { gameId: string; onDone: (msg: stri
             <input ref={fileRef} type="file" accept=".csv,text/csv" style={{ display: 'none' }}
               onChange={e => { const f = e.target.files?.[0]; if (f) upload(f) }} />
           </div>
-          {err && <div style={{ color: '#e07070' }}>{err}</div>}
+          {err && <div style={{ color: 'var(--error)' }}>{err}</div>}
           {result && (
             <div style={{ color: '#2d8c40' }}>
               Updated {result.plays_updated} plays · {result.plays_with_down}/{result.plays_total} now have down/distance.
               {result.unmatched_rows > 0 && <span style={{ color: '#e0a050' }}> · {result.unmatched_rows} rows didn’t match.</span>}
               {result.row_errors?.length > 0 && <span style={{ color: '#e0a050' }}> · {result.row_errors.length} rows had errors.</span>}
-              <div style={{ color: '#7a7a6e', marginTop: 3 }}>Regenerate the report below to pick up the new tendencies.</div>
+              <div style={{ color: 'var(--text3)', marginTop: 3 }}>Regenerate the report below to pick up the new tendencies.</div>
             </div>
           )}
         </div>
@@ -1897,16 +1897,16 @@ export default function GamePage() {
       <main className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar */}
         <div style={{
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid var(--border)',
           padding: '12px 20px',
           display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0,
         }}>
-          <Link href="/games" style={{ color: '#7a7a6e', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, textDecoration: 'none' }}>
+          <Link href="/games" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, textDecoration: 'none' }}>
             <ChevronLeft size={15} /> Film Library
           </Link>
-          <span style={{ color: 'rgba(255,255,255,0.15)' }}>/</span>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#f8f6f0' }}>{game.title}</span>
-          {game.opponent && <span style={{ fontSize: 12, color: '#7a7a6e' }}>vs {game.opponent}</span>}
+          <span style={{ color: 'var(--text3)' }}>/</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{game.title}</span>
+          {game.opponent && <span style={{ fontSize: 12, color: 'var(--text3)' }}>vs {game.opponent}</span>}
           {game.status === 'ready'
             ? <span style={{ marginLeft: 'auto', fontSize: 11, color: '#2d8c40', background: 'rgba(45,140,64,0.1)', padding: '3px 10px', borderRadius: 12, border: '1px solid rgba(45,140,64,0.25)' }}>
                 <CheckCircle size={10} style={{ display: 'inline', marginRight: 4 }} />READY
@@ -1929,7 +1929,7 @@ export default function GamePage() {
         {/* Main content: video + sidebar */}
         <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
           {/* LEFT: setup, scorecard & status — the controls, scrollable */}
-          <div style={{ width: 440, flexShrink: 0, borderRight: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px 18px' }}>
+          <div style={{ width: 440, flexShrink: 0, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px 18px' }}>
             <div style={{ flex: 1, overflowY: 'auto' }}>
             <StatusBanner status={game.status} />
 
@@ -1949,7 +1949,7 @@ export default function GamePage() {
                   <Loader2 size={14} style={{ color: '#C9A84C', animation: 'spin 1s linear infinite' }} />
                   <span style={{ color: '#C9A84C', fontWeight: 600 }}>Your film assistant is breaking down the film…</span>
                   {detectStatus.plays_detected > 0 && (
-                    <span style={{ color: '#7a7a6e', marginLeft: 4 }}>{detectStatus.plays_detected} found so far</span>
+                    <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{detectStatus.plays_detected} found so far</span>
                   )}
                 </div>
               )
@@ -1964,16 +1964,16 @@ export default function GamePage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                     <CheckCircle size={15} style={{ color: '#2d8c40', flexShrink: 0 }} />
                     <span style={{ color: '#2d8c40', fontWeight: 700 }}>{detectStatus.plays_detected} plays broken down</span>
-                    <span style={{ color: '#7a7a6e' }}>— review them in the Play Log and edit any you need.</span>
+                    <span style={{ color: 'var(--text3)' }}>— review them in the Play Log and edit any you need.</span>
                   </div>
 
                   {/* Re-analyze the whole film */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: '#8a8a7e', width: 90 }}>RE-ANALYZE</span>
-                    <button onClick={() => handleAutoDetect(false, 'fast', true)} title="Quick test: first few minutes only, costs pennies. Confirms the breakdown and team colors cheaply." style={{ background: 'none', border: '1px solid #44443c', borderRadius: 5, color: '#a8d8b0', fontSize: 11, cursor: 'pointer', padding: '6px 12px', fontWeight: 700 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text3)', width: 90 }}>RE-ANALYZE</span>
+                    <button onClick={() => handleAutoDetect(false, 'fast', true)} title="Quick test: first few minutes only, costs pennies. Confirms the breakdown and team colors cheaply." style={{ background: 'none', border: '1px solid var(--border2)', borderRadius: 5, color: '#a8d8b0', fontSize: 11, cursor: 'pointer', padding: '6px 12px', fontWeight: 700 }}>
                       Quick Test
                     </button>
-                    <button onClick={() => handleAutoDetect(false, 'fast', false, false, startOffset(), skipRange())} title="Single-pass re-run of the whole film — quick and economical. Respects the skip-warmup start time if set." style={{ background: '#2e2e28', border: '1px solid #44443c', borderRadius: 5, color: '#f0eee6', fontSize: 11, cursor: 'pointer', padding: '6px 12px', fontWeight: 700 }}>
+                    <button onClick={() => handleAutoDetect(false, 'fast', false, false, startOffset(), skipRange())} title="Single-pass re-run of the whole film — quick and economical. Respects the skip-warmup start time if set." style={{ background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 5, color: 'var(--text)', fontSize: 11, cursor: 'pointer', padding: '6px 12px', fontWeight: 700 }}>
                       Fast (full game)
                     </button>
                     <button onClick={() => handleAutoDetect(false, 'deep', false, false, startOffset(), skipRange())} title="Three-pass engine on the whole film: two detection passes plus a verification pass. Richest read, ~3x the cost. Respects the skip-warmup start time if set." style={{ background: '#C9A84C', color: '#1c1c1c', border: 'none', borderRadius: 5, padding: '6px 14px', fontSize: 11, fontWeight: 700, cursor: 'pointer', letterSpacing: '0.04em' }}>
@@ -1981,49 +1981,49 @@ export default function GamePage() {
                     </button>
                   </div>
                   {/* Make the depth difference obvious at the decision point, not hidden in a tooltip. */}
-                  <div style={{ fontSize: 11, color: '#8a8a7e', marginTop: 6, lineHeight: 1.5 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6, lineHeight: 1.5 }}>
                     <span style={{ color: '#a8d8b0', fontWeight: 700 }}>Fast</span> is one detection pass, quick and economical.{' '}
                     <span style={{ color: '#C9A84C', fontWeight: 700 }}>Deep</span> runs two detection passes plus an Opus verification pass, so it catches more plays and double-checks each read. Deep costs about 3x the credits, use it on the games you will actually game-plan around.
                   </div>
 
                   {/* Skip the warmup: start the full run at a chosen film time, run to the end */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: '#8a8a7e', width: 90 }}>SKIP WARMUP</span>
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>start the full game at</span>
+                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text3)', width: 90 }}>SKIP WARMUP</span>
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>start the full game at</span>
                     <input value={startAtMin} onChange={e => setStartAtMin(e.target.value)} placeholder="12:45"
-                      style={{ width: 64, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 5, color: '#f0eee6', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>film time (mm:ss)</span>
-                    {(() => { const sec = parseFilmTime(startAtMin); return (sec !== null && sec > 0) ? <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>Fast / Deep above will skip to {fmtTime(sec)}</span> : <span style={{ fontSize: 10, color: '#6f6f64' }}>type 12:45 (or 12.75) — skips warmup/pregame so you don't pay to analyze it</span> })()}
+                      style={{ width: 64, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 5, color: 'var(--text)', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>film time (mm:ss)</span>
+                    {(() => { const sec = parseFilmTime(startAtMin); return (sec !== null && sec > 0) ? <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>Fast / Deep above will skip to {fmtTime(sec)}</span> : <span style={{ fontSize: 10, color: 'var(--text3)' }}>type 12:45 (or 12.75) — skips warmup/pregame so you don't pay to analyze it</span> })()}
                   </div>
 
                   {/* Skip halftime: exclude a middle gap where the camera kept rolling */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: '#8a8a7e', width: 90 }}>SKIP HALFTIME</span>
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>from</span>
+                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--text3)', width: 90 }}>SKIP HALFTIME</span>
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>from</span>
                     <input value={skipHalfStart} onChange={e => setSkipHalfStart(e.target.value)} placeholder="48:00"
-                      style={{ width: 60, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 5, color: '#f0eee6', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>to</span>
+                      style={{ width: 60, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 5, color: 'var(--text)', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>to</span>
                     <input value={skipHalfEnd} onChange={e => setSkipHalfEnd(e.target.value)} placeholder="58:00"
-                      style={{ width: 60, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 5, color: '#f0eee6', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>film time (mm:ss)</span>
-                    {(() => { const r = skipRange(); return r ? <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>Fast / Deep skip {fmtTime(r.start)}–{fmtTime(r.end)}</span> : <span style={{ fontSize: 10, color: '#6f6f64' }}>Hudl leaves the camera on at halftime — mark it here and it won't be analyzed or billed</span> })()}
+                      style={{ width: 60, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 5, color: 'var(--text)', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>film time (mm:ss)</span>
+                    {(() => { const r = skipRange(); return r ? <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>Fast / Deep skip {fmtTime(r.start)}–{fmtTime(r.end)}</span> : <span style={{ fontSize: 10, color: 'var(--text3)' }}>Hudl leaves the camera on at halftime — mark it here and it won't be analyzed or billed</span> })()}
                   </div>
 
                   {/* Deep on just a segment (cheaper) */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.07em', color: '#C9A84C', width: 90 }}>DEEP · SEGMENT</span>
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>film time</span>
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>film time</span>
                     <input value={segStartMin} onChange={e => setSegStartMin(e.target.value)} placeholder="20:00"
-                      style={{ width: 58, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 5, color: '#f0eee6', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>to</span>
+                      style={{ width: 58, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 5, color: 'var(--text)', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>to</span>
                     <input value={segEndMin} onChange={e => setSegEndMin(e.target.value)} placeholder="25:00"
-                      style={{ width: 58, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 5, color: '#f0eee6', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
-                    <span style={{ fontSize: 11, color: '#7a7a6e' }}>(mm:ss)</span>
+                      style={{ width: 58, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 5, color: 'var(--text)', fontSize: 11, padding: '6px 8px', textAlign: 'center' }} />
+                    <span style={{ fontSize: 11, color: 'var(--text3)' }}>(mm:ss)</span>
                     {(() => { const s = parseFilmTime(segStartMin), e = parseFilmTime(segEndMin); return (s !== null && e !== null && e > s) ? <span style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700 }}>= {+((e - s) / 60).toFixed(1)} min of film</span> : null })()}
                     <button onClick={runDeepSegment} title="Run the deep 3-pass engine on ONLY the stretch of the VIDEO you pick (film time on the player, not the game clock). Priced pro-rata — a fraction of a full-game deep run." style={{ background: 'none', border: '1px solid #C9A84C', borderRadius: 5, color: '#C9A84C', fontSize: 11, cursor: 'pointer', padding: '6px 12px', fontWeight: 700, letterSpacing: '0.04em' }}>
                       Run Deep Segment
                     </button>
-                    <span style={{ fontSize: 10, color: '#6f6f64', width: '100%' }}>These are timestamps on the video (the time shown in the player), NOT the game clock. 20:00 to 25:00 = 5 minutes of film. Priced by length, far cheaper than a full game.</span>
+                    <span style={{ fontSize: 10, color: 'var(--text3)', width: '100%' }}>These are timestamps on the video (the time shown in the player), NOT the game clock. 20:00 to 25:00 = 5 minutes of film. Priced by length, far cheaper than a full game.</span>
                   </div>
                 </div>
               )
@@ -2034,8 +2034,8 @@ export default function GamePage() {
                   background: 'rgba(224,112,112,0.07)', border: '1px solid rgba(224,112,112,0.2)',
                   borderRadius: 6, padding: '10px 16px', fontSize: 13,
                 }}>
-                  <AlertCircle size={14} style={{ color: '#e07070' }} />
-                  <span style={{ color: '#e07070' }}>The film breakdown failed. Tag plays manually or </span>
+                  <AlertCircle size={14} style={{ color: 'var(--error)' }} />
+                  <span style={{ color: 'var(--error)' }}>The film breakdown failed. Tag plays manually or </span>
                   <button onClick={() => handleAutoDetect(false, 'fast')} style={{ background: 'none', border: 'none', color: '#C9A84C', fontSize: 13, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}>
                     try again (Fast)
                   </button>
@@ -2054,8 +2054,8 @@ export default function GamePage() {
                 }}>
                   <Zap size={15} style={{ color: '#C9A84C', flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#f8f6f0' }}>Break down the film with AI</div>
-                    <div style={{ fontSize: 11, color: '#7a7a6e' }}>Your film assistant watches the film and tags every play. <b style={{ color: '#a8a89a' }}>Fast</b> = quick &amp; economical. <b style={{ color: '#C9A84C' }}>Deep</b> = 3-pass engine (two detection passes plus a verification pass) — richest read, ~3x the cost.</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Break down the film with AI</div>
+                    <div style={{ fontSize: 11, color: 'var(--text3)' }}>Your film assistant watches the film and tags every play. <b style={{ color: 'var(--text2)' }}>Fast</b> = quick &amp; economical. <b style={{ color: '#C9A84C' }}>Deep</b> = 3-pass engine (two detection passes plus a verification pass) — richest read, ~3x the cost.</div>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
                     <div style={{ display: 'flex', gap: 6 }}>
@@ -2063,7 +2063,7 @@ export default function GamePage() {
                         onClick={() => handleAutoDetect(false, 'fast', false, false, startOffset(), skipRange())}
                         title="Single-pass breakdown — quick and economical. Respects the skip-warmup start time if set."
                         style={{
-                          background: '#2e2e28', color: '#f0eee6', border: '1px solid #44443c', borderRadius: 4,
+                          background: 'var(--bg2)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4,
                           padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', letterSpacing: '0.06em',
                         }}
                       >
@@ -2084,49 +2084,49 @@ export default function GamePage() {
                       <button
                         onClick={() => handleAutoDetect(false, 'fast', true)}
                         title="Quick test: breaks down only the first few minutes of film. Costs pennies. Use it to confirm the breakdown and team colors before a full run."
-                        style={{ background: 'none', border: '1px solid #44443c', borderRadius: 4, color: '#a8d8b0', fontSize: 10, cursor: 'pointer', padding: '4px 10px', fontWeight: 700 }}
+                        style={{ background: 'none', border: '1px solid var(--border2)', borderRadius: 4, color: '#a8d8b0', fontSize: 10, cursor: 'pointer', padding: '4px 10px', fontWeight: 700 }}
                       >
                         QUICK TEST (first 3 min, ~pennies)
                       </button>
                       <button
                         onClick={() => handleAutoDetect(true)}
                         title="Run a preview — the AI breaks down the film and shows what it would tag, without saving anything."
-                        style={{ background: 'none', border: 'none', color: '#7a7a6e', fontSize: 10, cursor: 'pointer', padding: 0 }}
+                        style={{ background: 'none', border: 'none', color: 'var(--text3)', fontSize: 10, cursor: 'pointer', padding: 0 }}
                       >
                         or preview (nothing saved)
                       </button>
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }} title="Skip the warmup: FAST/DEEP above will start at this film time and run to the end, so you don't pay to analyze pregame. e.g. 12.75 = 12:45.">
-                      <span style={{ fontSize: 10, color: '#7a7a6e', fontWeight: 700, letterSpacing: '0.04em' }}>SKIP WARMUP · START AT</span>
+                      <span style={{ fontSize: 10, color: 'var(--text3)', fontWeight: 700, letterSpacing: '0.04em' }}>SKIP WARMUP · START AT</span>
                       <input value={startAtMin} onChange={e => setStartAtMin(e.target.value)} placeholder="12:45"
-                        style={{ width: 60, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 4, color: '#f0eee6', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
-                      <span style={{ fontSize: 10, color: '#7a7a6e' }}>film time (mm:ss)</span>
-                      {(() => { const sec = parseFilmTime(startAtMin); return (sec !== null && sec > 0) ? <span style={{ fontSize: 10, color: '#C9A84C', fontWeight: 700 }}>FAST / DEEP will skip to {fmtTime(sec)}</span> : <span style={{ fontSize: 10, color: '#6f6f64' }}>FAST / DEEP above start here and run to the end (skips pregame)</span> })()}
+                        style={{ width: 60, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, color: 'var(--text)', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
+                      <span style={{ fontSize: 10, color: 'var(--text3)' }}>film time (mm:ss)</span>
+                      {(() => { const sec = parseFilmTime(startAtMin); return (sec !== null && sec > 0) ? <span style={{ fontSize: 10, color: '#C9A84C', fontWeight: 700 }}>FAST / DEEP will skip to {fmtTime(sec)}</span> : <span style={{ fontSize: 10, color: 'var(--text3)' }}>FAST / DEEP above start here and run to the end (skips pregame)</span> })()}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }} title="Skip halftime: FAST/DEEP exclude this middle range (where Hudl keeps the camera rolling) so you don't pay to analyze dead footage.">
-                      <span style={{ fontSize: 10, color: '#7a7a6e', fontWeight: 700, letterSpacing: '0.04em' }}>SKIP HALFTIME · FROM</span>
+                      <span style={{ fontSize: 10, color: 'var(--text3)', fontWeight: 700, letterSpacing: '0.04em' }}>SKIP HALFTIME · FROM</span>
                       <input value={skipHalfStart} onChange={e => setSkipHalfStart(e.target.value)} placeholder="48:00"
-                        style={{ width: 54, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 4, color: '#f0eee6', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
-                      <span style={{ fontSize: 10, color: '#7a7a6e' }}>to</span>
+                        style={{ width: 54, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, color: 'var(--text)', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
+                      <span style={{ fontSize: 10, color: 'var(--text3)' }}>to</span>
                       <input value={skipHalfEnd} onChange={e => setSkipHalfEnd(e.target.value)} placeholder="58:00"
-                        style={{ width: 54, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 4, color: '#f0eee6', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
-                      <span style={{ fontSize: 10, color: '#7a7a6e' }}>(mm:ss)</span>
-                      {(() => { const r = skipRange(); return r ? <span style={{ fontSize: 10, color: '#C9A84C', fontWeight: 700 }}>skips {fmtTime(r.start)}–{fmtTime(r.end)}</span> : <span style={{ fontSize: 10, color: '#6f6f64' }}>exclude halftime so it isn't analyzed or billed</span> })()}
+                        style={{ width: 54, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, color: 'var(--text)', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
+                      <span style={{ fontSize: 10, color: 'var(--text3)' }}>(mm:ss)</span>
+                      {(() => { const r = skipRange(); return r ? <span style={{ fontSize: 10, color: '#C9A84C', fontWeight: 700 }}>skips {fmtTime(r.start)}–{fmtTime(r.end)}</span> : <span style={{ fontSize: 10, color: 'var(--text3)' }}>exclude halftime so it isn't analyzed or billed</span> })()}
                     </div>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }} title="Deep 3-pass on just a stretch of the VIDEO (film time on the player, not the game clock). Cost scales with the length you pick, so a 12-minute segment is a fraction of a full-game deep run.">
-                      <span style={{ fontSize: 10, color: '#7a7a6e', fontWeight: 700, letterSpacing: '0.04em' }}>DEEP ON A SEGMENT · FILM TIME</span>
+                      <span style={{ fontSize: 10, color: 'var(--text3)', fontWeight: 700, letterSpacing: '0.04em' }}>DEEP ON A SEGMENT · FILM TIME</span>
                       <input value={segStartMin} onChange={e => setSegStartMin(e.target.value)} placeholder="20:00"
-                        style={{ width: 54, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 4, color: '#f0eee6', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
-                      <span style={{ fontSize: 10, color: '#7a7a6e' }}>to</span>
+                        style={{ width: 54, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, color: 'var(--text)', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
+                      <span style={{ fontSize: 10, color: 'var(--text3)' }}>to</span>
                       <input value={segEndMin} onChange={e => setSegEndMin(e.target.value)} placeholder="25:00"
-                        style={{ width: 54, background: '#2e2e28', border: '1px solid #44443c', borderRadius: 4, color: '#f0eee6', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
-                      <span style={{ fontSize: 10, color: '#7a7a6e' }}>(mm:ss)</span>
+                        style={{ width: 54, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, color: 'var(--text)', fontSize: 11, padding: '4px 6px', textAlign: 'center' }} />
+                      <span style={{ fontSize: 10, color: 'var(--text3)' }}>(mm:ss)</span>
                       {(() => { const s = parseFilmTime(segStartMin), e = parseFilmTime(segEndMin); return (s !== null && e !== null && e > s) ? <span style={{ fontSize: 10, color: '#C9A84C', fontWeight: 700 }}>= {+((e - s) / 60).toFixed(1)} min of film</span> : null })()}
                       <button onClick={runDeepSegment}
                         style={{ background: 'none', border: '1px solid #C9A84C', borderRadius: 4, color: '#C9A84C', fontSize: 10, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, letterSpacing: '0.05em' }}>
                         RUN DEEP SEGMENT
                       </button>
-                      <span style={{ fontSize: 10, color: '#6f6f64', width: '100%' }}>Timestamps on the video (the time in the player), not the game clock. 20:00 to 25:00 = 5 minutes of film.</span>
+                      <span style={{ fontSize: 10, color: 'var(--text3)', width: '100%' }}>Timestamps on the video (the time in the player), not the game clock. 20:00 to 25:00 = 5 minutes of film.</span>
                     </div>
                   </div>
                 </div>
@@ -2135,34 +2135,34 @@ export default function GamePage() {
 
             {/* Team attribution — jersey colors so the AI knows which team is which */}
             <div style={{ background: 'rgba(201,168,76,0.06)', border: '1px solid rgba(201,168,76,0.25)', borderRadius: 6, padding: '12px 16px', marginBottom: 12 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#f8f6f0', marginBottom: 2 }}>Which team do you want the breakdown on?</div>
-              <div style={{ fontSize: 11, color: '#a8a89a', marginBottom: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 2 }}>Which team do you want the breakdown on?</div>
+              <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 8 }}>
                 The AI needs to tell the two teams apart. Just type each team's jersey color (10 seconds), then break down the film. The first box is the team you'll get the scouting report on.
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div style={{ flex: 1, minWidth: 160 }}>
                   <label style={{ fontSize: 10, color: '#C9A84C', fontWeight: 700 }}>Team you want the report on — their jersey</label>
                   <input value={scoutJersey} onChange={e => setScoutJersey(e.target.value)} placeholder="e.g. green jerseys"
-                    style={{ width: '100%', background: '#2a2a24', border: '1px solid #44443c', borderRadius: 4, padding: '6px 10px', fontSize: 12, color: '#f0eee6' }} />
+                    style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, padding: '6px 10px', fontSize: 12, color: 'var(--text)' }} />
                 </div>
                 <div style={{ flex: 1, minWidth: 160 }}>
-                  <label style={{ fontSize: 10, color: '#7a7a6e' }}>The other team — their jersey</label>
+                  <label style={{ fontSize: 10, color: 'var(--text3)' }}>The other team — their jersey</label>
                   <input value={oppJersey} onChange={e => setOppJersey(e.target.value)} placeholder="e.g. white jerseys"
-                    style={{ width: '100%', background: '#2a2a24', border: '1px solid #44443c', borderRadius: 4, padding: '6px 10px', fontSize: 12, color: '#f0eee6' }} />
+                    style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 4, padding: '6px 10px', fontSize: 12, color: 'var(--text)' }} />
                 </div>
                 <button onClick={saveJerseys} style={{ background: '#C9A84C', color: '#1c1c1c', border: 'none', borderRadius: 4, padding: '7px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                   {jerseySaved ? 'Saved ✓' : 'Save'}
                 </button>
               </div>
               {game?.sport === 'basketball' && (
-                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
                   <div style={{ fontSize: 11, color: '#C9A84C', fontWeight: 700, marginBottom: 3 }}>Which basket does {scoutJersey || 'your team'} attack in the 1st half?</div>
-                  <div style={{ fontSize: 10, color: '#a8a89a', marginBottom: 6 }}>As you see it on the film. This locks possession (offense vs defense) for the whole game and flips at halftime — the reliable way to track it on single-cam film. Then hit Save above.</div>
+                  <div style={{ fontSize: 10, color: 'var(--text2)', marginBottom: 6 }}>As you see it on the film. This locks possession (offense vs defense) for the whole game and flips at halftime — the reliable way to track it on single-cam film. Then hit Save above.</div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     {([['left', '◄ Left basket'], ['right', 'Right basket ►']] as [string, string][]).map(([v, label]) => (
-                      <button key={v} onClick={() => setAttackDir(v)} style={{ flex: 1, padding: '7px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', borderRadius: 4, border: attackDir === v ? 'none' : '1px solid #44443c', background: attackDir === v ? '#1a5c2a' : 'transparent', color: attackDir === v ? '#f8f6f0' : '#a8a89a' }}>{label}</button>
+                      <button key={v} onClick={() => setAttackDir(v)} style={{ flex: 1, padding: '7px 0', fontSize: 12, fontWeight: 700, cursor: 'pointer', borderRadius: 4, border: attackDir === v ? 'none' : '1px solid var(--border2)', background: attackDir === v ? '#1a5c2a' : 'transparent', color: attackDir === v ? '#f8f6f0' : 'var(--text2)' }}>{label}</button>
                     ))}
-                    {attackDir && <button onClick={() => setAttackDir('')} title="Clear — let the AI auto-detect the direction" style={{ padding: '7px 10px', fontSize: 11, background: 'none', border: '1px solid #44443c', borderRadius: 4, color: '#7a7a6e', cursor: 'pointer' }}>Auto</button>}
+                    {attackDir && <button onClick={() => setAttackDir('')} title="Clear — let the AI auto-detect the direction" style={{ padding: '7px 10px', fontSize: 11, background: 'none', border: '1px solid var(--border2)', borderRadius: 4, color: 'var(--text3)', cursor: 'pointer' }}>Auto</button>}
                   </div>
                 </div>
               )}
@@ -2170,11 +2170,11 @@ export default function GamePage() {
 
             {/* Detection scorecard — how complete and confident the read is (+ accuracy vs tagged plays) */}
             {scorecard?.ready && (
-              <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, padding: '14px 16px', marginBottom: 12 }}>
+              <div style={{ background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 6, padding: '14px 16px', marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                   <Activity size={14} style={{ color: '#C9A84C' }} />
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#f8f6f0' }}>Detection Scorecard</span>
-                  <span style={{ fontSize: 11, color: '#7a7a6e', marginLeft: 'auto' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Detection Scorecard</span>
+                  <span style={{ fontSize: 11, color: 'var(--text3)', marginLeft: 'auto' }}>
                     {scorecard.plays} plays · {scorecard.confident_pct}% confident
                   </span>
                 </div>
@@ -2186,61 +2186,61 @@ export default function GamePage() {
                     <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: limited ? 'rgba(224,112,112,0.09)' : 'rgba(224,160,80,0.09)', border: `1px solid ${accent}`, borderRadius: 6, padding: '10px 12px', marginBottom: 12 }}>
                       <AlertCircle size={16} style={{ color: accent, flexShrink: 0, marginTop: 1 }} />
                       <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#f8f6f0', marginBottom: 3 }}>{fq.headline}</div>
-                        {fq.detail && <div style={{ fontSize: 11, color: '#c8c8ba', lineHeight: 1.5 }}>{fq.detail}</div>}
-                        {fq.recommendation && <div style={{ fontSize: 11, color: '#a8a89a', marginTop: 4 }}>{fq.recommendation}</div>}
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', marginBottom: 3 }}>{fq.headline}</div>
+                        {fq.detail && <div style={{ fontSize: 11, color: 'var(--text2)', lineHeight: 1.5 }}>{fq.detail}</div>}
+                        {fq.recommendation && <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>{fq.recommendation}</div>}
                       </div>
                     </div>
                   )
                 })()}
                 <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap' }}>
-                  <div><div style={{ fontSize: 20, fontWeight: 700, color: '#2d8c40' }}>{scorecard.confident}</div><div style={{ fontSize: 10, color: '#7a7a6e' }}>confident</div></div>
-                  <div><div style={{ fontSize: 20, fontWeight: 700, color: '#e0a050' }}>{scorecard.flagged_for_review}</div><div style={{ fontSize: 10, color: '#7a7a6e' }}>need your eyes</div></div>
-                  <div><div style={{ fontSize: 20, fontWeight: 700, color: '#f8f6f0' }}>{scorecard.avg_confidence}</div><div style={{ fontSize: 10, color: '#7a7a6e' }}>avg confidence</div></div>
+                  <div><div style={{ fontSize: 20, fontWeight: 700, color: '#2d8c40' }}>{scorecard.confident}</div><div style={{ fontSize: 10, color: 'var(--text3)' }}>confident</div></div>
+                  <div><div style={{ fontSize: 20, fontWeight: 700, color: '#e0a050' }}>{scorecard.flagged_for_review}</div><div style={{ fontSize: 10, color: 'var(--text3)' }}>need your eyes</div></div>
+                  <div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{scorecard.avg_confidence}</div><div style={{ fontSize: 10, color: 'var(--text3)' }}>avg confidence</div></div>
                   {game?.sport === 'basketball' ? (
-                    <div><div style={{ fontSize: 20, fontWeight: 700, color: '#f8f6f0' }}>{scorecard.side_split?.offense}/{scorecard.side_split?.defense}</div><div style={{ fontSize: 10, color: '#7a7a6e' }}>off / def</div></div>
+                    <div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{scorecard.side_split?.offense}/{scorecard.side_split?.defense}</div><div style={{ fontSize: 10, color: 'var(--text3)' }}>off / def</div></div>
                   ) : (
-                    <div><div style={{ fontSize: 20, fontWeight: 700, color: '#f8f6f0' }}>{scorecard.side_split?.offense}/{scorecard.side_split?.defense}/{scorecard.side_split?.special_teams}</div><div style={{ fontSize: 10, color: '#7a7a6e' }}>off / def / ST</div></div>
+                    <div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)' }}>{scorecard.side_split?.offense}/{scorecard.side_split?.defense}/{scorecard.side_split?.special_teams}</div><div style={{ fontSize: 10, color: 'var(--text3)' }}>off / def / ST</div></div>
                   )}
                 </div>
-                <div style={{ fontSize: 11, color: '#a8a89a', marginBottom: 10, lineHeight: 1.5 }}>
+                <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 10, lineHeight: 1.5 }}>
                   &ldquo;Need your eyes&rdquo; plays aren&rsquo;t errors. They&rsquo;re reads a single fixed camera couldn&rsquo;t fully confirm (a jersey blurred mid-run, action off the frame edge), so CoachLenz flags them for a quick check instead of guessing. Tighter or multi-angle film lowers this count.
                 </div>
-                <div style={{ fontSize: 11, color: '#a8a89a', marginBottom: 6 }}>Field coverage (how often each detail was read)</div>
+                <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 6 }}>Field coverage (how often each detail was read)</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 6 }}>
                   {Object.entries(scorecard.fill_rates || {}).map(([k, v]: any) => (
                     <div key={k} style={{ fontSize: 11 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b8b8aa' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text2)' }}>
                         <span>{k.replace(/_/g, ' ')}</span><span style={{ color: v >= 70 ? '#2d8c40' : v >= 40 ? '#e0a050' : '#e07070' }}>{v}%</span>
                       </div>
-                      <div style={{ height: 4, background: 'rgba(255,255,255,0.08)', borderRadius: 2, marginTop: 2 }}>
+                      <div style={{ height: 4, background: 'var(--bg3)', borderRadius: 2, marginTop: 2 }}>
                         <div style={{ height: 4, width: `${v}%`, background: v >= 70 ? '#2d8c40' : v >= 40 ? '#e0a050' : '#e07070', borderRadius: 2 }} />
                       </div>
                     </div>
                   ))}
                 </div>
                 {scorecard.weakest_fields?.length > 0 && (
-                  <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 8 }}>Weakest reads: {scorecard.weakest_fields.join(', ')} — verify these in the Play Log.</div>
+                  <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 8 }}>Weakest reads: {scorecard.weakest_fields.join(', ')} — verify these in the Play Log.</div>
                 )}
                 {/* Down & distance is a football-only concept — hide it for basketball and other sports. */}
                 {(game.sport === 'football' || game.sport === 'flag_football') && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
-                    <button onClick={handleRederiveDowns} title="Propagate down & distance across each drive from the plays you've already tagged. Tag the 1st & 10 that starts a drive, then fill the rest automatically." style={{ background: '#2e2e28', color: '#f0eee6', border: '1px solid #44443c', borderRadius: 4, padding: '6px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
+                    <button onClick={handleRederiveDowns} title="Propagate down & distance across each drive from the plays you've already tagged. Tag the 1st & 10 that starts a drive, then fill the rest automatically." style={{ background: 'var(--bg2)', color: 'var(--text)', border: '1px solid var(--border2)', borderRadius: 4, padding: '6px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
                       Auto-fill down &amp; distance
                     </button>
-                    <span style={{ fontSize: 10, color: '#7a7a6e' }}>Tag the first play of a drive (e.g. 1st &amp; 10), then click to chain the rest from each play's yardage.</span>
+                    <span style={{ fontSize: 10, color: 'var(--text3)' }}>Tag the first play of a drive (e.g. 1st &amp; 10), then click to chain the rest from each play's yardage.</span>
                   </div>
                 )}
                 {accuracy?.ready ? (
-                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                    <div style={{ fontSize: 11, color: '#a8a89a', marginBottom: 4 }}>Accuracy vs your tagged plays</div>
-                    <div style={{ display: 'flex', gap: 16, fontSize: 12, color: '#f0eee6' }}>
+                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border2)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 4 }}>Accuracy vs your tagged plays</div>
+                    <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--text)' }}>
                       <span><b style={{ color: '#C9A84C' }}>{accuracy.recall_pct}%</b> plays caught ({accuracy.matched}/{accuracy.truth_plays} real plays caught)</span>
                       <span><b style={{ color: '#C9A84C' }}>{accuracy.precision_pct}%</b> were right</span>
                     </div>
                   </div>
                 ) : (
-                  <div style={{ fontSize: 10, color: '#7a7a6e', marginTop: 10, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
                     Want a true accuracy score? Tag this game's plays yourself (the plays you tag yourself), then re-open this card to see plays caught and how many were right vs your tags.
                   </div>
                 )}
@@ -2259,12 +2259,12 @@ export default function GamePage() {
           {/* Right panel */}
           <div style={{
             width: 300, flexShrink: 0,
-            borderLeft: '1px solid rgba(255,255,255,0.06)',
+            borderLeft: '1px solid var(--border)',
             display: 'flex', flexDirection: 'column',
             overflow: 'hidden',
           }}>
             {/* Tabs */}
-            <div style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0 }}>
+            <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
               {(['tag', 'log', 'cutups', 'tendencies', 'players', 'accuracy'] as const).map(t => (
                 <button
                   key={t}
@@ -2273,7 +2273,7 @@ export default function GamePage() {
                     flex: 1, padding: '11px 0', fontSize: 11, fontWeight: 600,
                     letterSpacing: '0.04em', textTransform: 'uppercase',
                     background: 'none', border: 'none', cursor: 'pointer',
-                    color: tab === t ? '#C9A84C' : '#7a7a6e',
+                    color: tab === t ? '#C9A84C' : 'var(--text3)',
                     borderBottom: tab === t ? '2px solid #C9A84C' : '2px solid transparent',
                     marginBottom: -1,
                   }}
@@ -2313,7 +2313,7 @@ export default function GamePage() {
 
             {/* Generate Report CTA */}
             {events.length >= 3 && (
-              <div style={{ padding: 16, borderTop: '1px solid rgba(255,255,255,0.06)', flexShrink: 0 }}>
+              <div style={{ padding: 16, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
                 {/* Football: let a coach add down/distance to scoreboard-less film
                     before generating, so the report gets situational tendencies. */}
                 {(game.sport === 'football' || game.sport === 'flag_football') && (
@@ -2328,8 +2328,8 @@ export default function GamePage() {
                         style={{
                           flex: 1, padding: '6px 0', fontSize: 10, fontWeight: 700, cursor: 'pointer', borderRadius: 4,
                           border: 'none', letterSpacing: '0.04em', textTransform: 'uppercase',
-                          background: reportType === k ? 'rgba(201,168,76,0.2)' : 'rgba(255,255,255,0.04)',
-                          color: reportType === k ? '#C9A84C' : '#7a7a6e',
+                          background: reportType === k ? 'rgba(201,168,76,0.2)' : 'var(--bg3)',
+                          color: reportType === k ? '#C9A84C' : 'var(--text3)',
                         }}>{label}</button>
                     ))}
                   </div>
@@ -2345,7 +2345,7 @@ export default function GamePage() {
                     : <><FileText size={14} /> {reportType === 'self_scout' ? 'GENERATE SELF-SCOUT' : 'GENERATE AI REPORT'}</>
                   }
                 </button>
-                <div style={{ fontSize: 10, color: '#7a7a6e', textAlign: 'center', marginTop: 6 }}>
+                <div style={{ fontSize: 10, color: 'var(--text3)', textAlign: 'center', marginTop: 6 }}>
                   {reportType === 'self_scout'
                     ? `${events.length} plays · what you're giving away`
                     : `${events.length} plays · AI tendency analysis`}
@@ -2358,13 +2358,13 @@ export default function GamePage() {
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 16 }}>
             <div style={{
               flex: '1 1 auto', minHeight: 360, background: '#000', borderRadius: 6, overflow: 'hidden',
-              border: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: '1px solid var(--border2)', display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
               {game.download_url ? (
                 <video ref={videoRef} src={game.download_url} controls onTimeUpdate={handleTimeUpdate}
                   style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
               ) : (
-                <div style={{ textAlign: 'center', color: '#7a7a6e', padding: 40 }}>
+                <div style={{ textAlign: 'center', color: 'var(--text3)', padding: 40 }}>
                   {['queued', 'downloading', 'processing'].includes(game.status)
                     ? <><Loader2 size={32} style={{ color: '#C9A84C', animation: 'spin 1s linear infinite', margin: '0 auto 12px', display: 'block' }} /><div>Processing film...</div></>
                     : <><Play size={40} style={{ margin: '0 auto 12px', display: 'block' }} /><div>Video not available</div></>
@@ -2372,7 +2372,7 @@ export default function GamePage() {
                 </div>
               )}
             </div>
-            <div style={{ marginTop: 8, fontSize: 12, color: '#7a7a6e', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               <Tag size={12} /> {events.length} play{events.length !== 1 ? 's' : ''} tagged
               {game.duration_seconds && <span style={{ marginLeft: 8 }}>· {fmtTime(game.duration_seconds)} total</span>}
             </div>

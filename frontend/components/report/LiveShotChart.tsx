@@ -22,11 +22,11 @@ export default function LiveShotChart({ summary }: { summary: any }) {
   if (!hasUs && !hasOpp) return null
 
   const u = stat(us), o = stat(opp)
-  const card: CSSProperties = { background: '#2e2e2e', borderRadius: 6, padding: '20px 24px', border: '1px solid rgba(255,255,255,0.06)' }
+  const card: CSSProperties = { background: 'var(--bg2)', borderRadius: 6, padding: '20px 24px', border: '1px solid var(--border)' }
   const faint = 'rgba(201,168,76,0.30)'
   const tbtn = (v: string, on: boolean): CSSProperties => ({
     padding: '5px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer', borderRadius: 4, border: 'none',
-    letterSpacing: '.03em', background: on ? GOLD : 'rgba(255,255,255,.06)', color: on ? '#1c1c1c' : '#9a9a8e',
+    letterSpacing: '.03em', background: on ? GOLD : 'var(--bg3)', color: on ? '#1c1c1c' : 'var(--text2)',
   })
 
   const dot = (p: any, team: 'us' | 'opp', i: number) => {
@@ -50,8 +50,8 @@ export default function LiveShotChart({ summary }: { summary: any }) {
   return (
     <div style={card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
-        <h3 style={{ fontSize: 14, fontWeight: 700, color: '#f8f6f0', letterSpacing: '0.04em', margin: 0 }}>Shot Locations</h3>
-        <span style={{ fontSize: 11, color: '#7a7a6e' }}>every shot, where it came from</span>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '0.04em', margin: 0 }}>Shot Locations</h3>
+        <span style={{ fontSize: 11, color: 'var(--text3)' }}>every shot, where it came from</span>
         {hasUs && hasOpp && (
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
             <button onClick={() => setView('us')} style={tbtn('us', view === 'us')}>Us</button>
@@ -62,8 +62,8 @@ export default function LiveShotChart({ summary }: { summary: any }) {
       </div>
 
       <div style={{ display: 'flex', gap: 16, marginBottom: 8, fontSize: 12 }}>
-        {(view === 'us' || view === 'both') && hasUs && <span style={{ color: '#d8d8cc' }}>Us <b style={{ color: MADE }}>{u.made}</b>/{u.att} · <b style={{ color: GOLD }}>{u.pct}%</b></span>}
-        {(view === 'opp' || view === 'both') && hasOpp && <span style={{ color: '#d8d8cc' }}>Opponent <b style={{ color: MADE }}>{o.made}</b>/{o.att} · <b style={{ color: GOLD }}>{o.pct}%</b></span>}
+        {(view === 'us' || view === 'both') && hasUs && <span style={{ color: 'var(--text2)' }}>Us <b style={{ color: MADE }}>{u.made}</b>/{u.att} · <b style={{ color: GOLD }}>{u.pct}%</b></span>}
+        {(view === 'opp' || view === 'both') && hasOpp && <span style={{ color: 'var(--text2)' }}>Opponent <b style={{ color: MADE }}>{o.made}</b>/{o.att} · <b style={{ color: GOLD }}>{o.pct}%</b></span>}
       </div>
 
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 400, height: 'auto', display: 'block', margin: '0 auto' }}>
@@ -77,11 +77,11 @@ export default function LiveShotChart({ summary }: { summary: any }) {
         {(view === 'opp' || view === 'both') && opp.map((p, i) => dot(p, 'opp', i))}
       </svg>
 
-      <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 10, fontSize: 11, color: '#9a9a8e', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 10, fontSize: 11, color: 'var(--text3)', flexWrap: 'wrap' }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: MADE, display: 'inline-block' }} /> Made</span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ color: MISS, fontWeight: 800 }}>✕</span> Missed</span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', border: '1.5px solid ' + GOLD }} /> Drew foul</span>
-        {hasUs && hasOpp && <span style={{ color: '#7a7a6e' }}>● circle = us · ◆ diamond = opponent</span>}
+        {hasUs && hasOpp && <span style={{ color: 'var(--text3)' }}>● circle = us · ◆ diamond = opponent</span>}
       </div>
     </div>
   )
