@@ -39,14 +39,14 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col">
+    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
       <IntroOverlay />
-      <header className="border-b border-gray-800 px-6 sm:px-8 py-4 flex items-center justify-between">
+      <header className="border-b px-6 sm:px-8 py-4 flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
         <img src={logo.src} alt="CoachLenz" style={{ height: 30, width: 'auto' }} />
         <nav className="flex items-center gap-5">
           {/* Secondary link only. The primary action stays the "Start your free trial" CTA below. */}
-          <Link href="/book" className="text-sm text-gray-400 hover:text-gray-100">Book a Free Strategy Call</Link>
-          <Link href="/login" className="text-sm text-gray-400 hover:text-gray-100">Sign in</Link>
+          <Link href="/book" className="text-sm hover:underline" style={{ color: 'var(--text2)' }}>Book a Free Strategy Call</Link>
+          <Link href="/login" className="text-sm hover:underline" style={{ color: 'var(--text2)' }}>Sign in</Link>
         </nav>
       </header>
 
@@ -57,7 +57,7 @@ export default function Home() {
             <h1 className="text-4xl sm:text-5xl font-bold mb-6 bg-gradient-to-r from-brand-400 to-purple-400 bg-clip-text text-transparent">
               You lose hours breaking down film and still miss what matters
             </h1>
-            <p className="text-lg sm:text-xl text-gray-400 mb-10">
+            <p className="text-lg sm:text-xl mb-10" style={{ color: 'var(--text2)' }}>
               CoachLenz watches your game film for you and finds the tendencies, so you
               walk into every game plan with the reads instead of the busywork.
             </p>
@@ -68,7 +68,7 @@ export default function Home() {
             >
               Start your free trial
             </Link>
-            <p className="text-sm text-gray-500 mt-4">
+            <p className="text-sm mt-4" style={{ color: 'var(--text3)' }}>
               14 days free. No credit card to start. Cancel any time.
             </p>
           </div>
@@ -77,7 +77,7 @@ export default function Home() {
         {/* Value against the real cost: your evenings. */}
         <section className="px-6 sm:px-8 pb-16">
           <div className="max-w-3xl mx-auto card text-center">
-            <p className="text-lg text-gray-300">
+            <p className="text-lg" style={{ color: 'var(--text2)' }}>
               Breaking down one game by hand costs you a full evening. CoachLenz does it
               while you sleep, so the hours go back to coaching your team.
             </p>
@@ -91,8 +91,8 @@ export default function Home() {
             <div className="grid gap-4 sm:grid-cols-2">
               {OBJECTIONS.map((o) => (
                 <div key={o.q} className="card">
-                  <div className="font-medium text-gray-100 mb-1">{o.q}</div>
-                  <div className="text-sm text-gray-400">{o.a}</div>
+                  <div className="font-medium mb-1" style={{ color: 'var(--text)' }}>{o.q}</div>
+                  <div className="text-sm" style={{ color: 'var(--text2)' }}>{o.a}</div>
                 </div>
               ))}
             </div>
@@ -114,11 +114,11 @@ export default function Home() {
         <section className="px-6 sm:px-8 pb-20">
           <div className="max-w-xl mx-auto card text-center">
             {leadSent ? (
-              <p className="text-gray-300">Thanks. We will keep you posted.</p>
+              <p style={{ color: 'var(--text2)' }}>Thanks. We will keep you posted.</p>
             ) : (
               <>
-                <div className="font-medium text-gray-100 mb-1">Not ready to start?</div>
-                <p className="text-sm text-gray-400 mb-4">
+                <div className="font-medium mb-1" style={{ color: 'var(--text)' }}>Not ready to start?</div>
+                <p className="text-sm mb-4" style={{ color: 'var(--text2)' }}>
                   Leave your email and we will send you updates as CoachLenz grows.
                 </p>
                 <form onSubmit={submitLead} className="flex flex-col sm:flex-row gap-3 justify-center">
@@ -138,7 +138,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-gray-800 px-8 py-4 text-center text-sm text-gray-500">
+      <footer className="border-t px-8 py-4 text-center text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text3)' }}>
         Powered by <a href="https://cosbyaisolutions.com" className="text-brand-400 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
       </footer>
     </div>

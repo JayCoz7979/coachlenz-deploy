@@ -135,21 +135,21 @@ function OnboardingForm() {
         const order = ['register', 'email', 'sport']
         const done = order.indexOf(phase) > i
         const active = phase === p
-        return <div key={p} style={{ width: 34, height: 4, borderRadius: 2, background: done || active ? '#2d8c40' : 'rgba(255,255,255,0.12)' }} />
+        return <div key={p} style={{ width: 34, height: 4, borderRadius: 2, background: done || active ? '#2d8c40' : 'var(--border2)' }} />
       })}
     </div>
   )
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center py-12">
+    <div className="min-h-screen flex items-center justify-center py-12" style={{ background: 'var(--bg)' }}>
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
           <img src="/coachlenz-logo.png" alt="CoachLenz" className="mx-auto h-auto" style={{ maxWidth: 280 }} />
-          <p className="text-gray-400 mt-2">{heading}</p>
+          <p className="mt-2" style={{ color: 'var(--text2)' }}>{heading}</p>
         </div>
         <Steps />
 
-        {error && <div className="text-red-400 text-sm bg-red-400/10 rounded p-3 mb-3">{error}</div>}
+        {error && <div className="text-sm rounded p-3 mb-3" style={{ color: 'var(--error)', background: 'var(--error-bg)' }}>{error}</div>}
         {note && <div className="text-brand-400 text-sm bg-brand-400/10 rounded p-3 mb-3">{note}</div>}
 
         {phase === 'register' && (
@@ -158,23 +158,23 @@ function OnboardingForm() {
             <div><label className="label">Email</label><input type="email" className="input" value={form.email} onChange={set('email')} required /></div>
             <div><label className="label">Password</label><input type="password" className="input" value={form.password} onChange={set('password')} required minLength={8} /></div>
             <div><label className="label">School / Organization Name</label><input className="input" value={form.org_name} onChange={set('org_name')} required /></div>
-            {form.referral_code && <div><label className="label">Referral Code</label><input className="input bg-gray-700" value={form.referral_code} readOnly /></div>}
-            <label className="flex items-start gap-2 text-xs text-gray-400 cursor-pointer">
+            {form.referral_code && <div><label className="label">Referral Code</label><input className="input" style={{ background: 'var(--bg3)' }} value={form.referral_code} readOnly /></div>}
+            <label className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--text2)' }}>
               <input type="checkbox" className="mt-0.5" checked={acceptedTerms} onChange={e => setAcceptedTerms(e.target.checked)} required />
               <span>I agree to the <Link href="/terms" className="underline text-brand-400">Terms of Service</Link> and <Link href="/privacy" className="underline text-brand-400">Privacy Policy</Link>.</span>
             </label>
-            <label className="flex items-start gap-2 text-xs text-gray-400 cursor-pointer">
+            <label className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--text2)' }}>
               <input type="checkbox" className="mt-0.5" checked={marketingOptIn} onChange={e => setMarketingOptIn(e.target.checked)} />
               <span>Send me CoachLenz coaching tips and product updates. You can unsubscribe anytime.</span>
             </label>
             <button type="submit" disabled={loading || !acceptedTerms} className="btn-primary w-full">{loading ? 'Creating account...' : 'Start Free Trial'}</button>
-            <p className="text-center text-sm text-gray-400">Already have an account? <Link href="/login" className="text-brand-400 hover:underline">Sign in</Link></p>
+            <p className="text-center text-sm" style={{ color: 'var(--text2)' }}>Already have an account? <Link href="/login" className="text-brand-400 hover:underline">Sign in</Link></p>
           </form>
         )}
 
         {phase === 'email' && (
           <div className="card space-y-4">
-            <p className="text-gray-400 text-sm">Enter the 6-digit code we emailed to <span className="text-gray-200">{form.email || 'your email'}</span>.</p>
+            <p className="text-sm" style={{ color: 'var(--text2)' }}>Enter the 6-digit code we emailed to <span style={{ color: 'var(--text)' }}>{form.email || 'your email'}</span>.</p>
             <input className="input text-center tracking-[0.4em] text-lg" value={emailCode} onChange={e => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" inputMode="numeric" />
             <button onClick={verifyEmail} disabled={loading || emailCode.length !== 6} className="btn-primary w-full">{loading ? 'Verifying...' : 'Verify Email'}</button>
             <button onClick={sendEmailCode} className="text-center text-sm text-brand-400 hover:underline w-full">Resend code</button>
@@ -183,9 +183,9 @@ function OnboardingForm() {
 
         {phase === 'sport' && (
           <div className="card space-y-4">
-            <p className="text-gray-400 text-sm">
-              Your <span className="text-gray-200">{tier}</span> plan includes <span className="text-brand-400 font-semibold">{maxSports}</span> sport{maxSports !== 1 ? 's' : ''}.
-              This <span className="text-gray-200">locks in</span> once you continue, and everything you analyze stays tied to it.
+            <p className="text-sm" style={{ color: 'var(--text2)' }}>
+              Your <span style={{ color: 'var(--text)' }}>{tier}</span> plan includes <span className="text-brand-400 font-semibold">{maxSports}</span> sport{maxSports !== 1 ? 's' : ''}.
+              This <span style={{ color: 'var(--text)' }}>locks in</span> once you continue, and everything you analyze stays tied to it.
             </p>
             <div className="space-y-2">
               {choosable.map(s => {
@@ -193,28 +193,28 @@ function OnboardingForm() {
                 return (
                   <button key={s.value} type="button" onClick={() => toggleSport(s.value)}
                     className="w-full flex items-center justify-between rounded-lg px-4 py-3 text-left transition"
-                    style={{ background: on ? 'rgba(26,92,42,0.4)' : 'rgba(255,255,255,0.04)', border: on ? '1px solid #2d8c40' : '1px solid rgba(255,255,255,0.1)', color: '#f8f6f0' }}>
+                    style={{ background: on ? 'rgba(26,92,42,0.4)' : 'var(--bg3)', border: on ? '1px solid #2d8c40' : '1px solid var(--border)', color: 'var(--text)' }}>
                     <span className="font-semibold">{s.label}</span>
-                    <span style={{ color: on ? '#2d8c40' : '#7a7a6e', fontSize: 13 }}>{on ? '✓ Selected' : 'Select'}</span>
+                    <span style={{ color: on ? '#2d8c40' : 'var(--text3)', fontSize: 13 }}>{on ? '✓ Selected' : 'Select'}</span>
                   </button>
                 )
               })}
             </div>
-            <p className="text-xs text-gray-500">Selected {picked.length} of {maxSports}.</p>
+            <p className="text-xs" style={{ color: 'var(--text3)' }}>Selected {picked.length} of {maxSports}.</p>
             {!alreadyConsented && (
               <label className="flex items-start gap-3 rounded-lg px-4 py-3" style={{ background: 'rgba(201,168,76,0.08)', border: '1px solid rgba(201,168,76,0.25)' }}>
                 <input type="checkbox" checked={dataConsent} onChange={e => setDataConsent(e.target.checked)} className="mt-1" />
-                <span className="text-xs text-gray-300 leading-relaxed">{attestation || 'I confirm I have consent to provide student-athlete information to CoachLenz.'}</span>
+                <span className="text-xs leading-relaxed" style={{ color: 'var(--text2)' }}>{attestation || 'I confirm I have consent to provide student-athlete information to CoachLenz.'}</span>
               </label>
             )}
             <button onClick={chooseSport} disabled={loading || picked.length === 0 || (!alreadyConsented && !dataConsent)} className="btn-primary w-full">{loading ? 'Locking in...' : 'Continue'}</button>
-            <p className="text-center text-xs text-gray-500">
+            <p className="text-center text-xs" style={{ color: 'var(--text3)' }}>
               Curious what you get? <a href="/examples" target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">See example reports →</a>
             </p>
           </div>
         )}
 
-        <p className="text-center text-xs text-gray-600 mt-6">
+        <p className="text-center text-xs mt-6" style={{ color: 'var(--text3)' }}>
           Powered by <a href="https://cosbyaisolutions.com" className="text-brand-500 hover:underline" target="_blank" rel="noopener noreferrer">Cosby AI Solutions</a>
         </p>
       </div>
