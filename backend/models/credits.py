@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey
+from sqlalchemy import Column, Index, String, Integer, DateTime, ForeignKey, text
 from sqlalchemy.dialects.postgresql import UUID
 from .base import Base
 
@@ -28,3 +28,12 @@ class CreditLedger(Base):
     ref = Column(String)                              # job id, or stripe invoice/session id
     note = Column(String)
     created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    __table_args__ = (
+        Index(
+            "ux_credit_ledger_refund_ref",
+            "ref",
+            unique=True,
+            postgresql_where=text("kind = 'refund' AND ref IS NOT NULL"),
+            sqlite_where=text("kind = 'refund' AND ref IS NOT NULL"),
+        ),
+    )

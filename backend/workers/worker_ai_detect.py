@@ -7,6 +7,7 @@ import asyncio
 import base64
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -20,6 +21,9 @@ from sqlalchemy import select, update, delete
 
 from backend.config import settings
 from backend.models.base import AsyncSessionLocal
+from backend.services.vision_tokens import (
+    SONNET_MAX_LONG_EDGE, fitted_size, vision_scale_filter,
+)
 from backend.models.event import Event
 from backend.models.analysis_run import AnalysisRunArchive, ARCHIVE_EVENT_COLUMNS
 from backend.models.game import Game
@@ -54,7 +58,7 @@ CLUSTER_GAP_SECONDS = 1.5  # new — snap-aware frame clustering
 # Skip the first N seconds (avoids intro graphics / countdown clocks)
 SKIP_START_SECONDS = 5
 # Bumped on each detection-pipeline change so the DB agent log proves which code ran.
-CODE_VERSION = "multipass-v29-reliability"
+CODE_VERSION = "multipass-v30-cost-cuts"
 
 def _serialize_event(ev: "Event") -> dict:
     """Snapshot an Event's data columns into a JSON-safe dict for archiving."""
@@ -85,8 +89,12 @@ JOB_TIMEOUT = 300          # per-window timeout (s); a stuck window fails alone,
 # Pass 1 reads the pre-snap picture, Pass 2 enriches post-snap, Pass 3 (Opus)
 # adversarially verifies low-confidence reads. Model-tiering keeps cost sane.
 MULTIPASS_ENABLED = True
-DETECT_MODEL = "claude-sonnet-4-6"   # bulk passes (volume)
+DETECT_MODEL = "claude-sonnet-4-6"   # bulk passes (volume). Top-level coaching read; not a cost lever.
 VERIFY_MODEL = "claude-opus-4-8"     # hardest reads only (the tie-breaker)
+# Scoreboard reads are digit OCR on a crop, not the coaching analysis. Haiku 4.5
+# is the standard-tier model paired with Sonnet 4.6 (same 1568px image tier, no
+# always-on thinking that would bury the JSON). The alias pins the 20251001 snapshot.
+HAIKU_SCOREBOARD_MODEL = "claude-haiku-4-5"
 # Output budget for the bulk DETECT passes. The detection prompt emits ~60 fields
 # per play, so a dense window with several snaps can exceed the old 4096 default —
 # the response then truncates to invalid JSON, is silently parsed as {}, and the
@@ -100,14 +108,25 @@ DETECT_MAX_TOKENS = 8192
 DETECT_TIMEOUT_S = 180.0
 DETECT_MAX_RETRIES = 2
 
-# Price table for the honest per-run cost report ($ per MILLION tokens). These are
-# the standard Sonnet / Opus tiers; adjust here if Anthropic pricing changes. The
-# TOKEN COUNTS in the cost report are measured from each API response's usage - only
-# the $ multipliers below are assumptions, so a coach sees a real, auditable number.
+# Price table for the honest per-run cost report ($ per MILLION tokens). Token
+# counts come from each API response. The rates are Anthropic's standard prices
+# (5-minute cache write = 1.25x input, cache read = 0.1x). Opus 4.8 is $5/$25.
+# The retired Opus 4 / 4.1 rate of $15/$75 is 3x high and must not be used here.
+# Haiku 4.5's short-prompt rate applies: a scoreboard read is a few thousand
+# tokens, far under any long-context cliff. Batch API calls are half of these
+# rates; _cost_summary applies that only to tokens actually submitted as a batch.
 MODEL_PRICING = {
-    "claude-sonnet-4-6": {"in": 3.0,  "out": 15.0, "cache_w": 3.75,  "cache_r": 0.30},
-    "claude-opus-4-8":   {"in": 15.0, "out": 75.0, "cache_w": 18.75, "cache_r": 1.50},
+    "claude-sonnet-4-6": {"in": 3.0, "out": 15.0, "cache_w": 3.75, "cache_r": 0.30},
+    "claude-opus-4-8":   {"in": 5.0, "out": 25.0, "cache_w": 6.25, "cache_r": 0.50},
+    "claude-haiku-4-5":  {"in": 1.0, "out": 5.0,  "cache_w": 1.25, "cache_r": 0.10},
 }
+# Message Batches API: how many requests go in one submission. A batch is capped
+# at 256 MB; a window with a full frame plus two score crops is a few MB, so 40
+# stays well under the cap. The 50% discount is on input and output (and stacks
+# with prompt-cache multipliers).
+BATCH_REQUESTS_PER_SUBMIT = 40
+BATCH_POLL_INTERVAL_S = 15.0
+BATCH_POLL_TIMEOUT_S = 2 * 60 * 60   # then cancel and fail the run (the coach is refunded)
 # Opus verify knobs — now env-tunable (same defaults). Opus is ~69% of deep COGS, so
 # these are the primary cost/recall dial for deep mode. Lower threshold / lower cap =
 # fewer Opus calls = cheaper, but less made/miss correction. Tune against recall.
@@ -250,7 +269,7 @@ Catch EVERY snap: run, pass, screen, draw, QB sneak, RPO, option, punt, field go
 
 Skip: timeouts, huddles, sideline shots, commercials, halftime, replays (same action shown twice), pre-game, post-game, no live action.
 
-IMAGE SET PER FRAME: For each frame you receive the full image PLUS two zoomed crops — the "lower" and "upper" score/overlay zones (magnified 2x). The broadcast score graphic (the "score bug") almost always shows DOWN, DISTANCE, SCORE, QUARTER, and GAME CLOCK. READ THESE DIGITS CAREFULLY FROM THE ZOOMED CROPS — they are your source of truth for down/distance/score/clock. Down & distance usually appears like "2ND & 7" or "3RD & GOAL". If the graphic is genuinely absent (coaches' end-zone film with no overlay), set those fields to null and note it in blind_spot — do NOT guess.
+IMAGE SET PER FRAME: For each frame you receive the full image PLUS two crops of the score/overlay zones (the lower bar and the upper bar). The crops are the same pixels as that strip of the frame, not a magnified upscale. The broadcast score graphic (the "score bug") almost always shows DOWN, DISTANCE, SCORE, QUARTER, and GAME CLOCK. READ THESE DIGITS CAREFULLY FROM THE CROPS — they are your source of truth for down/distance/score/clock. Down & distance usually appears like "2ND & 7" or "3RD & GOAL". If the graphic is genuinely absent (coaches' end-zone film with no overlay), set those fields to null and note it in blind_spot — do NOT guess.
 
 RUN vs PASS — decide from the SEQUENCE across the consecutive frames, never a single still: QB hands the ball to a back or keeps it and runs = "Run"; QB drops straight back, the ball is in the air, or a receiver is catching downfield = "Pass"; quick flip behind the line = "Screen". If you cannot tell, use null rather than guessing.
 
@@ -345,7 +364,7 @@ If zero plays: {"plays": []}"""
 # PASS 1: segment the plays and read ONLY the pre-snap picture deeply. We do not
 # ask about the result here — a focused prompt reads formation/alignment/tells far
 # better than one overloaded prompt trying to do everything at once.
-DETECTION_PROMPT_PRESNAP = """You are the best pre-snap film analyst alive — better than any college or NFL quality-control coach. The frames below are consecutive moments of game film in time order. Each frame also includes two zoomed crops of the score/overlay zones for reading the down-and-distance bug.
+DETECTION_PROMPT_PRESNAP = """You are the best pre-snap film analyst alive — better than any college or NFL quality-control coach. The frames below are consecutive moments of game film in time order. Each frame also includes two crops of the score/overlay zones for reading the down-and-distance bug.
 
 YOUR ONLY JOB IN THIS PASS: find every DISTINCT football play in this window and read the PRE-SNAP picture for each. Do NOT judge the result yet — another pass handles that.
 
@@ -523,7 +542,7 @@ BLOCK — a shot that is swatted, pinned, or clearly altered at the rim by a def
 FOUL — tag event_type "foul" ONLY when there is a CLEAR foul signal: a referee blowing the whistle AND giving a foul signal (arm raised, fist up, hand behind the head/on the hip), a player at or going to the FREE-THROW LINE, or the team-foul count / bonus ticking up on the scoreboard. Ordinary contact, a scramble, a rebound battle, a substitution, or a whistle you cannot attribute is NOT a foul. When in doubt, it is NOT a foul — emit no event rather than tag a phantom foul.
 TURNOVER — tag "turnover" ONLY for a real live-ball giveaway: a steal (also record the defensive steal), a travel/carry/double-dribble, a pass thrown out of bounds, an offensive foul, or a shot-clock/backcourt/3-second violation. A possession that ends in a SHOT (made OR missed) is NOT a turnover, and a normal change of possession after a made basket is NOT a turnover. Never invent a turnover just because a possession ended.
 
-IMAGE SET PER FRAME: For each frame you receive the full image PLUS two zoomed crops — the "lower" and "upper" score/overlay zones (magnified 2x). The broadcast score graphic usually shows SCORE, QUARTER, and GAME/SHOT CLOCK. Read those digits from the zoomed crops; use them as the source of truth for score_margin, quarter, and shot_clock_range. If no graphic is present, set them null and note it in blind_spot — do not guess.
+IMAGE SET PER FRAME: For each frame you receive the full image PLUS two crops of the score/overlay zones (the lower bar and the upper bar). The crops are the same pixels as that strip of the frame, not a magnified upscale. The broadcast score graphic usually shows SCORE, QUARTER, and GAME/SHOT CLOCK. Read those digits from the crops; use them as the source of truth for score_margin, quarter, and shot_clock_range. If no graphic is present, set them null and note it in blind_spot — do not guess.
 
 PHASE — classify first:
 - "offense": scouted team has the ball
@@ -614,7 +633,7 @@ digits matter more than any conclusion you draw from them. One entry per READABL
 {"frame": N, "home": <integer points on one side>, "away": <integer points on the other
 side>, "clock_running": true if the GAME clock is counting down, false if it is stopped,
 "conf": 0.0-1.0 how sure you are of BOTH numbers}.
-- Read the digits off the two zoomed score-bug crops. It does not matter which physical
+- Read the digits off the two score-bug crops. It does not matter which physical
   team is "home" vs "away" — just be consistent frame to frame (same side = same key).
 - Include an entry ONLY for frames where you can actually read BOTH scores. Omit frames
   you cannot read rather than guessing. If there is no score bug at all, return [].
@@ -630,11 +649,11 @@ Zero events: {"plays": [], "score_reads": []}"""
 
 # Dedicated scoreboard-only pass. The full detection prompt, busy emitting 200+ plays,
 # drops the score_reads array; asked on its own the model reads the bug at ~0.97. This
-# reads ONLY the score bug off a batch of frames (zoomed crops), tiny JSON out, and the
+# reads ONLY the score bug off a batch of frames (crops of the overlay strips), tiny JSON out, and the
 # deterministic reconciler turns the resulting score timeline into make/miss + FT labels.
 SCORE_TIMELINE_PROMPT_BB = """You read ONLY the scoreboard / score bug on basketball film frames. You make NO judgment about makes, misses, fouls, or plays — only what the score graphic shows.
 
-Each frame below is given as two zoomed crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
+Each frame below is given as two crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
 
 Return ONLY JSON:
 {"reads":[{"frame":N,"home":<integer on one side>,"away":<integer on the other side>,"clock":"<the game clock exactly as shown, e.g. 7:12 or 13.5, or null if not legible>","clock_running":true if the game clock is counting down else false,"conf":0.0-1.0 for how sure you are of BOTH numbers}, ...]}
@@ -654,7 +673,7 @@ Rules:
 # numbers; the deterministic reconciler turns the timeline into locked scoring plays.
 SCORE_TIMELINE_PROMPT_FB = """You read ONLY the scoreboard / score bug on football film frames. You make NO judgment about plays, scores, or results — only the numbers the score graphic shows.
 
-Each frame below is given as two zoomed crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
+Each frame below is given as two crops of the top and bottom overlay strips. For EACH frame, report the two team point totals you can read and whether the game clock is counting down.
 
 Return ONLY JSON:
 {"reads":[{"frame":N,"home":<integer on one side>,"away":<integer on the other side>,"clock":"<the game clock exactly as shown, e.g. 7:12, or null if not legible>","clock_running":true if the game clock is counting down else false,"conf":0.0-1.0 for how sure you are of BOTH numbers}, ...]}
@@ -665,6 +684,95 @@ Rules:
 - Read the game clock exactly as the digits show it. Use null if you cannot read it. Do not round or invent it.
 - Do not invent or extrapolate a score; if the bug is absent or illegible on a frame, leave that frame out.
 - Empty list if nothing is legible on any frame: {"reads": []}."""
+
+
+def refund_decision(*, extracted_frames: int, failed_batches: int, total_batches: int) -> Optional[str]:
+    """Why this run should fully refund the coach, or None.
+
+    Zero extracted frames and a run where every batch failed still refund, as
+    before. A run also refunds when MORE THAN HALF of the analysis windows
+    failed (Jason, 11:43 PM CT Dec 3, F5). Exactly half or fewer failed keeps
+    the charge, because those runs still delivered at least half the film.
+    """
+    if extracted_frames <= 0:
+        return "zero_frames"
+    if total_batches > 0 and failed_batches >= total_batches:
+        return "all_batches_failed"
+    if total_batches > 0 and failed_batches * 2 > total_batches:
+        return "majority_batches_failed"
+    return None
+
+
+def select_analysis_batches(
+    batches: list,
+    *,
+    cap: int,
+    full_coverage: bool = False,
+    skip_deadtime: bool = False,
+    motion_min: float = 2.0,
+    score_fn=None,
+    fill_cap: bool = False,
+) -> tuple:
+    """Choose which windows to send to the model.
+
+    Dead-time skip runs BEFORE the segment cap. Static windows are removed
+    first, and only then is the cap applied to what remains (thinned evenly
+    across the film). Capping first spends slots on dead time and throws away
+    live action. A window that cannot be scored is kept. The skip never drops
+    every window, and it does nothing when there is only one window.
+    ``full_coverage`` bypasses the cap and turns the dead-time skip off, so a
+    coach who asked for every window is not silently missing the static ones.
+
+    ``fill_cap`` is the opt-in that spends the original cap on live windows.
+    It is off by default. Off, and only when the film was over the cap and
+    something was skipped, the cap shrinks to
+    ``min(cap, ceil(cap * after_skip / len(batches)))``. That is the call
+    count prod's old skip-after-cap would have kept if the static windows
+    were spread through the film. On, the original cap stays and is filled
+    with live windows.
+    """
+    original_n = len(batches)
+    chosen = list(batches)
+    skipped = 0
+    # Full coverage means every window, including static ones. The skip stays off.
+    if full_coverage:
+        skip_deadtime = False
+    if skip_deadtime and score_fn is not None and len(chosen) > 1:
+        kept = []
+        for batch in chosen:
+            try:
+                score = score_fn(batch)
+            except Exception:
+                score = float("inf")
+            if score < motion_min:
+                skipped += 1
+            else:
+                kept.append(batch)
+        # Never skip everything. If nothing was static, leave the list alone.
+        if kept and skipped:
+            chosen = kept
+        else:
+            skipped = 0
+    after_skip = len(chosen)
+    nominal_cap = cap
+    effective_cap = cap
+    if (not full_coverage and not fill_cap and cap and skipped
+            and original_n > cap):
+        effective_cap = min(cap, math.ceil(cap * after_skip / original_n))
+    capped = False
+    if not full_coverage and effective_cap and len(chosen) > effective_cap:
+        step = len(chosen) / effective_cap
+        chosen = [chosen[int(i * step)] for i in range(effective_cap)]
+        capped = True
+    return chosen, {
+        "skipped_static": skipped,
+        "after_skip": after_skip,
+        "analyzed": len(chosen),
+        "capped": capped,
+        "cap": effective_cap,
+        "nominal_cap": nominal_cap,
+        "fill_cap": bool(fill_cap),
+    }
 
 
 class AiDetectWorker(BaseWorker):
@@ -730,7 +838,7 @@ class AiDetectWorker(BaseWorker):
         self._usage = {}  # per-run token accounting for the cost report
         self._t0 = time.monotonic()  # wall-clock start, for the timeliness metric
         # Whether this film has a visible scoreboard/score bug. Set by a one-shot probe
-        # below. When False (most raw Hudl film), the two zoomed score-bug crops per
+        # below. When False (most raw Hudl film), the two score-bug crops per
         # frame are pure waste, so we stop sending them — a large token saving with no
         # quality cost (there is no bug to read). Default True = keep them (safe).
         self._has_scoreboard = True
@@ -904,19 +1012,20 @@ class AiDetectWorker(BaseWorker):
                 # window grid, but harmless and protects against overlapping windows).
                 frame_paths = self._cluster_frames(frame_paths, CLUSTER_GAP_SECONDS)
 
-                if not frame_paths:
+                if refund_decision(extracted_frames=len(frame_paths), failed_batches=0, total_batches=0):
                     logger.warning(f"[ai_detect] No frames extracted for game {game_id}")
                     await log_agent_action(
                         game_id=game_id, organization_id=str(org_id), job_id=job_id,
                         phase="frame_extraction", level="error",
                         action="Couldn't pull any frames from the film",
                         reason="We got zero frames from this film. The file may be unreadable, "
-                               "empty, or in a format we can't open. The breakdown can't go on.",
+                               "empty, or in a format we can't open. The breakdown can't go on, "
+                               "and the analysis credit is refunded.",
                     )
-                    async with AsyncSessionLocal() as db:
-                        await db.execute(update(Game).where(Game.id == game_id).values(status="ready"))
-                        await db.commit()
-                    return {"game_id": game_id, "plays_detected": 0}
+                    # Raising hits the failure path, which refunds the credit. A
+                    # successful return here used to keep the charge for a run that
+                    # analyzed nothing.
+                    raise RuntimeError("No frames extracted; refunding the analysis credit")
 
                 logger.info(f"[ai_detect] Extracted {len(frame_paths)} frames for game {game_id}")
                 await log_agent_action(
@@ -928,6 +1037,35 @@ class AiDetectWorker(BaseWorker):
                     detail={"frame_count": len(frame_paths), "after_cluster": len(frame_paths),
                             **getattr(self, "_extract_diag", {})},
                 )
+
+                # Flags that change this run. The admin row wins over the env default.
+                # Haiku scoreboard reads stay off unless scoreboard_haiku is on.
+                # Filling the cap with live windows stays off unless
+                # detect_deadtime_fill_cap is on. The batch path stays off unless
+                # its flag is on.
+                self._use_batch_api = False
+                self._scoreboard_haiku = False
+                deadtime_on = bool(settings.DETECT_DEADTIME_SKIP)
+                fill_cap = bool(settings.DETECT_DEADTIME_FILL_CAP)
+                try:
+                    from backend.services import feature_flags
+                    async with AsyncSessionLocal() as db:
+                        deadtime_on = await feature_flags.is_enabled(
+                            db, "detect_deadtime_skip")
+                        fill_cap = await feature_flags.is_enabled(
+                            db, "detect_deadtime_fill_cap")
+                        self._scoreboard_haiku = await feature_flags.is_enabled(
+                            db, "scoreboard_haiku")
+                        if not getattr(self, "_multipass", False):
+                            self._use_batch_api = await feature_flags.is_enabled(
+                                db, "detect_batch_api")
+                except Exception as e:
+                    logger.warning(f"[ai_detect] analysis flags unreadable, using env defaults: {e}")
+                    deadtime_on = bool(settings.DETECT_DEADTIME_SKIP)
+                    fill_cap = bool(settings.DETECT_DEADTIME_FILL_CAP)
+                    self._scoreboard_haiku = bool(settings.DETECT_SCOREBOARD_HAIKU)
+                    if not getattr(self, "_multipass", False):
+                        self._use_batch_api = bool(settings.DETECT_USE_BATCH_API)
 
                 # ── Scoreboard probe (one cheap call) ──────────────────────
                 # Decide ONCE whether this film has a visible score bug. If not, the
@@ -944,65 +1082,96 @@ class AiDetectWorker(BaseWorker):
                     action=("Scoreboard found — reading down/distance/clock off the score bug"
                             if self._has_scoreboard else
                             "No scoreboard on this film — skipping the score-bug crops to cut cost"),
-                    reason=("This film has a visible score graphic, so the zoomed score-bug crops "
+                    reason=("This film has a visible score graphic, so the score-bug crops "
                             "are worth sending." if self._has_scoreboard else
-                            "Raw film with no score bug (common on Hudl). The zoomed crops would "
+                            "Raw film with no score bug (common on Hudl). The score-bug crops would "
                             "read a graphic that isn't there, so dropping them saves ~2/3 of the "
                             "image cost per frame with no loss — down/distance stay null as expected."),
                     detail={"has_scoreboard": self._has_scoreboard},
                 )
 
-                # ── Send batches to Claude Vision ──────────────────────────
+                # ── Which windows to send ─────────────────────────────────
+                # Dead-time skip (basketball fast) runs BEFORE the segment cap, so the
+                # cap is spent on live action instead of timeouts and dead balls.
                 all_plays = []
-                batches = [frame_paths[i:i + FRAMES_PER_BATCH] for i in range(0, len(frame_paths), FRAMES_PER_BATCH)]
-
-                # ── Cost guard ─────────────────────────────────────────────
-                # Bound API spend per run. Over the cap, thin segments EVENLY across
-                # the whole film (start-to-finish coverage, lower density) so one long
-                # game can't surprise the budget. Coach opts into full=true to bypass.
-                total_segments = len(batches)
-                # Basketball fast gets a higher cap (more shots caught on a full game);
-                # everything else keeps the standard cap.
+                raw_batches = [frame_paths[i:i + FRAMES_PER_BATCH] for i in range(0, len(frame_paths), FRAMES_PER_BATCH)]
                 seg_cap = (MAX_SEGMENTS_PER_RUN_BB_FAST
                            if (_is_bb_sport and not getattr(self, "_multipass", False))
                            else MAX_SEGMENTS_PER_RUN)
-                if not getattr(self, "_full_coverage", False) and total_segments > seg_cap:
-                    step = total_segments / seg_cap
-                    batches = [batches[int(i * step)] for i in range(seg_cap)]
+                full_coverage = bool(getattr(self, "_full_coverage", False))
+                # Full coverage keeps static windows. The skip is basketball-fast only.
+                skip_dead = (_is_bb_sport and not getattr(self, "_multipass", False)
+                             and deadtime_on and not full_coverage)
+                batches, selection = select_analysis_batches(
+                    raw_batches,
+                    cap=seg_cap,
+                    full_coverage=full_coverage,
+                    skip_deadtime=skip_dead,
+                    motion_min=settings.DETECT_DEADTIME_MOTION_MIN,
+                    score_fn=self._batch_motion_score if skip_dead else None,
+                    fill_cap=fill_cap,
+                )
+                if full_coverage and deadtime_on and _is_bb_sport and not getattr(self, "_multipass", False):
+                    await log_agent_action(
+                        game_id=game_id, organization_id=str(org_id), job_id=job_id,
+                        phase="deadtime_skip", level="info",
+                        action="Full coverage: dead-time skip is off",
+                        reason="You asked for every part of the film, so static windows stay in. "
+                               "The skip only runs on a normal basketball fast breakdown.",
+                        detail={"full_coverage": True, "deadtime_enabled": True, "skipped": 0},
+                    )
+                elif selection["skipped_static"]:
+                    shrunk = (selection["cap"] is not None
+                              and selection["nominal_cap"]
+                              and selection["cap"] < selection["nominal_cap"])
+                    if shrunk:
+                        skip_reason = (
+                            "Those windows were static (timeout, huddle, or dead ball) and were "
+                            f"removed before the cap. The cap then dropped from {selection['nominal_cap']} "
+                            f"to {selection['cap']} so this run does not spend more calls than the old "
+                            "post-cap skip. detect_deadtime_fill_cap fills the original cap with live windows."
+                        )
+                    elif selection["fill_cap"]:
+                        skip_reason = (
+                            "Those windows were static (timeout, huddle, or dead ball) and were "
+                            "removed before the cap. detect_deadtime_fill_cap is on, so the original "
+                            "cap is filled with live windows."
+                        )
+                    else:
+                        skip_reason = (
+                            "Those windows were static (timeout, huddle, or dead ball). "
+                            "They were removed before the coverage cap. Full coverage does not do this."
+                        )
+                    await log_agent_action(
+                        game_id=game_id, organization_id=str(org_id), job_id=job_id,
+                        phase="deadtime_skip", level="info",
+                        action=(f"Dead-time skip: dropped {selection['skipped_static']} static "
+                                f"window(s) before the coverage cap; {selection['analyzed']} left"),
+                        reason=skip_reason,
+                        detail={"skipped": selection["skipped_static"],
+                                "after_skip": selection["after_skip"],
+                                "analyzed": selection["analyzed"],
+                                "capped": selection["capped"],
+                                "cap": selection["cap"],
+                                "nominal_cap": selection["nominal_cap"],
+                                "fill_cap": selection["fill_cap"],
+                                "full_coverage": False,
+                                "motion_min": settings.DETECT_DEADTIME_MOTION_MIN},
+                    )
+                if selection["capped"]:
                     calls_per_seg = 3 if getattr(self, "_multipass", False) else 1
                     await log_agent_action(
                         game_id=game_id, organization_id=str(org_id), job_id=job_id,
                         phase="cost_guard", level="info",
-                        action=f"Cost guard: breaking down {len(batches)} of {total_segments} parts of the film (evenly spread across the whole game)",
+                        action=(f"Cost guard: breaking down {len(batches)} of {selection['after_skip']} "
+                                f"parts of the film (evenly spread across the whole game)"),
                         reason=f"To stay within budget I covered the whole game at lower density "
                                f"(~{len(batches) * calls_per_seg} AI looks). Re-run with Full coverage to break down every part.",
-                        detail={"segments_analyzed": len(batches), "segments_total": total_segments,
+                        detail={"segments_analyzed": len(batches),
+                                "segments_total": selection["after_skip"],
+                                "segments_before_skip": len(raw_batches),
                                 "estimated_calls": len(batches) * calls_per_seg},
                     )
-
-                # ── Dead-time skip (basketball fast only; flag-gated) ─────────
-                # Drop clearly-static windows (timeouts, huddles, dead balls) BEFORE they
-                # cost a vision call. Scored locally by inter-frame motion (no API spend).
-                # Fail-safe: a window that can't be scored returns +inf and is kept.
-                if (_is_bb_sport and not getattr(self, "_multipass", False)
-                        and settings.DETECT_DEADTIME_SKIP and len(batches) > 1):
-                    thr = settings.DETECT_DEADTIME_MOTION_MIN
-                    kept, skipped = [], 0
-                    for b in batches:
-                        if self._batch_motion_score(b) < thr:
-                            skipped += 1
-                        else:
-                            kept.append(b)
-                    if skipped and kept:   # never skip everything
-                        batches = kept
-                        await log_agent_action(
-                            game_id=game_id, organization_id=str(org_id), job_id=job_id,
-                            phase="deadtime_skip", level="info",
-                            action=f"Dead-time skip: skipped {skipped} static window(s), analyzing {len(batches)}",
-                            reason="Those windows were static (timeout/huddle/dead ball), so I "
-                                   "skipped them to save cost without dropping live action.",
-                            detail={"skipped": skipped, "analyzed": len(batches), "motion_min": thr},
-                        )
 
                 # Log a heartbeat roughly every 10% of batches so the live panel
                 # shows steady progress without flooding the log.
@@ -1049,7 +1218,25 @@ class AiDetectWorker(BaseWorker):
                                         "plays_in_batch": len(plays)},
                             )
 
-                await asyncio.gather(*[process_batch(i, b) for i, b in enumerate(batches)])
+                if self._use_batch_api and not getattr(self, "_multipass", False):
+                    got, failed_batches = await self._analyze_fast_via_batch_api(
+                        batches, sport, game_id, org_id, job_id)
+                    all_plays.extend(got)
+                else:
+                    await asyncio.gather(*[process_batch(i, b) for i, b in enumerate(batches)])
+
+                # More than half the windows failed (or every window failed):
+                # raise so the failure path refunds the credit instead of
+                # saving a thin "success". Half or fewer failed keeps the charge.
+                _refund_why = refund_decision(extracted_frames=len(frame_paths),
+                                   failed_batches=failed_batches, total_batches=len(batches))
+                if _refund_why:
+                    if _refund_why == "all_batches_failed":
+                        raise RuntimeError(
+                            f"All {len(batches)} analysis batches failed; refunding the analysis credit")
+                    raise RuntimeError(
+                        f"{failed_batches} of {len(batches)} analysis batches failed; "
+                        f"refunding the analysis credit")
 
                 # ── Deduplicate by time (within 5s = same play) ───────────
                 deduped = self._deduplicate_plays(all_plays)
@@ -1671,8 +1858,9 @@ class AiDetectWorker(BaseWorker):
             "ffmpeg", "-y", "-ss", str(start), "-t", str(dur), "-i", url, "-copyts",
             # showinfo logs each emitted frame's real pts_time; -copyts keeps it absolute
             # (container time), so it matches the player's timeline on VFR film.
-            # scale to 1600 keeps decode fast and the score-bug legible (Vision caps ~1568 anyway)
-            "-vf", f"fps={rate:.5f},showinfo,scale=1600:-2",
+            # Long edge <= 1568. Sonnet 4.6's standard tier downscales anything
+            # larger, so a 1600px frame was bytes the model never saw. Never upscales.
+            "-vf", f"fps={rate:.5f},showinfo,{vision_scale_filter(SONNET_MAX_LONG_EDGE)}",
             "-q:v", "3", "-frames:v", str(frames_per_window), pattern,
         ]
         proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
@@ -1875,58 +2063,100 @@ class AiDetectWorker(BaseWorker):
                 kept.append(ft)
         return kept
 
-    def _overlay_crop_blocks(self, path: str, frame_no: int) -> list:
-        """The two upscaled score-bug crops (upper + lower) for one frame. These exist
-        only to read a broadcast score graphic; they are the bulk of the per-frame image
-        cost, so they are skipped entirely on film with no scoreboard (see _frame_blocks)."""
+    def _encode_image_b64(self, img, *, original_path: Optional[str] = None, quality: int = 90) -> str:
+        """JPEG bytes for a standard-tier image.
+
+        When the frame already fits (long edge and visual-token budget), the
+        original file bytes are sent. Re-encoding at quality 90 would throw
+        away detail the model can still see. A crop has no original file, so
+        it is encoded after the fit.
+        """
+        tw, th = fitted_size(img.size[0], img.size[1], SONNET_MAX_LONG_EDGE)
+        if original_path and (tw, th) == (img.size[0], img.size[1]):
+            with open(original_path, "rb") as f:
+                return base64.standard_b64encode(f.read()).decode()
+        import io
+        from PIL import Image
+        fitted = img if (tw, th) == img.size else img.resize((tw, th), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        fitted.save(buf, format="JPEG", quality=quality)
+        return base64.standard_b64encode(buf.getvalue()).decode()
+
+    def _overlay_crops(self, img, frame_no: int) -> list:
+        """Lower and upper score-bug crops at native resolution, then fit to the
+        standard tier. No 2x upscale: the model downscales anything over 1568 px,
+        so enlarging the crop added no pixels it could see."""
         blocks: list = []
-        try:
-            import io
-            from PIL import Image
-            img = Image.open(path).convert("RGB")
-            w, h = img.size
-            # Score bugs live in the lower bar or the upper bar depending on broadcast.
-            regions = [("lower", (0, int(h * 0.74), w, h)), ("upper", (0, 0, w, int(h * 0.16)))]
-            for label, box in regions:
-                crop = img.crop(box)
-                crop = crop.resize((crop.width * 2, crop.height * 2), Image.LANCZOS)
-                buf = io.BytesIO()
-                crop.save(buf, format="JPEG", quality=92)
-                data = base64.standard_b64encode(buf.getvalue()).decode()
-                blocks.append({"type": "text", "text": f"Frame {frame_no} {label} score/overlay zone (zoomed 2x for legibility):"})
-                blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
-        except Exception as e:
-            logger.warning(f"[ai_detect] overlay crop failed for {path}: {e}")
+        w, h = img.size
+        regions = [("lower", (0, int(h * 0.74), w, h)), ("upper", (0, 0, w, int(h * 0.16)))]
+        for label, box in regions:
+            crop = img.crop(box)
+            data = self._encode_image_b64(crop)
+            blocks.append({"type": "text", "text": f"Frame {frame_no} {label} score/overlay crop:"})
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}})
         return blocks
 
+    def _overlay_crop_blocks(self, path: str, frame_no: int) -> list:
+        """The two score-bug crops (upper + lower) for one frame. These exist only
+        to read a broadcast score graphic, so they are skipped entirely on film
+        with no scoreboard (see _frame_blocks)."""
+        try:
+            from PIL import Image
+            img = Image.open(path).convert("RGB")
+            try:
+                return self._overlay_crops(img, frame_no)
+            finally:
+                img.close()
+        except Exception as e:
+            logger.warning(f"[ai_detect] overlay crop failed for {path}: {e}")
+            return []
+
     def _frame_blocks(self, path: str, frame_no: int) -> list:
-        """Return Claude content blocks for one frame: the full image, PLUS the two
-        upscaled score-bug crops WHEN this film has a scoreboard. On scoreboard-less
-        film (`self._has_scoreboard is False`, decided once by _probe_scoreboard) the
-        crops are dropped, since they would only magnify a graphic that isn't there —
-        the single biggest zero-quality-loss cost cut on raw Hudl film.
+        """Content blocks for one frame sent to Sonnet: the full image at a long
+        edge of 1568 px or less, plus the two score-bug crops WHEN this film has a
+        scoreboard. On scoreboard-less film the crops are dropped.
         """
+        from PIL import Image
         blocks = []
-        with open(path, "rb") as f:
-            full = base64.standard_b64encode(f.read()).decode()
-        blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": full}})
-        if getattr(self, "_has_scoreboard", True):
-            blocks.extend(self._overlay_crop_blocks(path, frame_no))
+        img = Image.open(path).convert("RGB")
+        try:
+            blocks.append({"type": "image", "source": {
+                "type": "base64", "media_type": "image/jpeg",
+                "data": self._encode_image_b64(img, original_path=path)}})
+            if getattr(self, "_has_scoreboard", True):
+                try:
+                    blocks.extend(self._overlay_crops(img, frame_no))
+                except Exception as e:
+                    logger.warning(f"[ai_detect] overlay crop failed for {path}: {e}")
+        finally:
+            img.close()
         return blocks
 
     def _frame_content(self, batch) -> list:
-        """Shared Claude content blocks for a batch (full frame + zoomed overlay
-        crops). Built once and reused across multi-pass calls — same images."""
+        """Shared Claude content blocks for a batch (full frame + score-overlay
+        crops). Built once and reused across multi-pass calls — same images.
+
+        One unreadable frame is skipped. The rest of the window is still sent,
+        and frame numbers stay aligned with the original batch so a timestamp
+        lookup does not shift.
+        """
         content = []
         for i, (path, t) in enumerate(batch):
+            try:
+                blocks = self._frame_blocks(path, i + 1)
+            except Exception as e:
+                logger.warning(f"[ai_detect] skipping unreadable frame {path}: {e}")
+                continue
+            if not blocks:
+                continue
             content.append({"type": "text", "text": f"Frame {i + 1} (timestamp {int(t)}s):"})
-            content.extend(self._frame_blocks(path, i + 1))
+            content.extend(blocks)
         return content
 
     async def _probe_scoreboard(self, frame_paths: list) -> bool:
         """One cheap call to decide whether this film has a visible scoreboard/score
         bug. Samples a few frames from the MIDDLE of the film (skips pregame), sends
-        only the zoomed score-bug crops, and asks yes/no. Returns True on any doubt or
+        only the score-bug crops, and asks yes/no. Returns True on any doubt or
         error (keep the crops — the safe default). A True->drop-crops mistake would only
         cost tokens; a False->drop-crops mistake would lose down/distance, so we bias to
         True."""
@@ -1935,7 +2165,7 @@ class AiDetectWorker(BaseWorker):
         n = len(frame_paths)
         idxs = sorted({min(n - 1, int(n * f)) for f in (0.25, 0.5, 0.75)})
         content: list = [{"type": "text", "text":
-            "Below are zoomed crops of the top and bottom overlay strips of a few frames "
+            "Below are crops of the top and bottom overlay strips of a few frames "
             "from ONE game film. Question: does this film have a visible on-screen "
             "SCOREBOARD / score bug showing numbers (team score, game or shot clock, or "
             "down and distance)? A plain gym or field with no graphic overlay is NO. "
@@ -1945,8 +2175,8 @@ class AiDetectWorker(BaseWorker):
         import anthropic
         async with anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                                             timeout=DETECT_TIMEOUT_S, max_retries=1) as client:
-            parsed = await self._vision_json(
-                client, DETECT_MODEL, content, max_tokens=50,
+            parsed = await self._scoreboard_call(
+                client, content, max_tokens=50,
                 system=self._cached_system(
                     "You decide only whether game film has a visible scoreboard graphic. "
                     "Reply with the JSON asked for and nothing else."))
@@ -2252,16 +2482,62 @@ class AiDetectWorker(BaseWorker):
         return stats["accepted"]
 
     @staticmethod
-    def _parse_json(raw: str) -> dict:
+    def _loads_object(raw: str):
+        """(object, parsed). parsed is False when the text is not a JSON object."""
         raw = (raw or "").strip()
         if "```" in raw:
             raw = raw.split("```")[1]
             if raw.startswith("json"):
                 raw = raw[4:]
+        raw = raw.strip()
         try:
-            return json.loads(raw)
+            val = json.loads(raw)
         except Exception:
-            return {}
+            return {}, False
+        if not isinstance(val, dict):
+            return {}, False
+        return val, True
+
+    @staticmethod
+    def _parse_json(raw: str) -> dict:
+        val, _ok = AiDetectWorker._loads_object(raw)
+        return val
+
+    def _scoreboard_model(self) -> str:
+        """Sonnet unless the scoreboard_haiku flag is on for this run."""
+        if getattr(self, "_scoreboard_haiku", False):
+            return HAIKU_SCOREBOARD_MODEL
+        name = (getattr(settings, "DETECT_SCOREBOARD_MODEL", "") or "").strip()
+        return name or DETECT_MODEL
+
+    def _record_vision_checked(self, model: str, response, *, batch: bool = False):
+        self._track_usage(model, getattr(response, "usage", None), batch=batch)
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            logger.warning("[ai_detect] vision response hit max_tokens — output truncated; "
+                           "some plays in this window may be lost.")
+        return self._loads_object(self._first_text(response))
+
+    async def _vision_json_checked(self, client, model: str, content: list, max_tokens: int = 4096,
+                                   system: Optional[list] = None):
+        kwargs = dict(model=model, max_tokens=max_tokens,
+                      messages=[{"role": "user", "content": content}])
+        if system:
+            kwargs["system"] = system
+        response = await client.messages.create(**kwargs)
+        return self._record_vision_checked(model, response)
+
+    async def _scoreboard_call(self, client, content: list, max_tokens: int, system) -> dict:
+        """Scoreboard read. Default model is Sonnet. A Haiku reply that is not
+        valid JSON is retried once on Sonnet."""
+        model = self._scoreboard_model()
+        parsed, ok = await self._vision_json_checked(
+            client, model, content, max_tokens=max_tokens, system=system)
+        if ok or model == DETECT_MODEL:
+            return parsed
+        logger.warning("[ai_detect] Haiku scoreboard read was not valid JSON; retrying on Sonnet")
+        parsed, _ok = await self._vision_json_checked(
+            client, DETECT_MODEL, content, max_tokens=max_tokens, system=system)
+        return parsed
 
     @staticmethod
     def _cached_system(text: str) -> list:
@@ -2284,6 +2560,16 @@ class AiDetectWorker(BaseWorker):
         out[-1] = {**out[-1], "cache_control": {"type": "ephemeral"}}
         return out
 
+    def _record_vision_response(self, model: str, response, *, batch: bool = False) -> dict:
+        """Account for one vision response and parse its JSON. A max_tokens truncation
+        makes the JSON invalid; _parse_json then returns {} and the segment silently
+        drops all its plays. Surface it so a truncated window is visible."""
+        self._track_usage(model, getattr(response, "usage", None), batch=batch)
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            logger.warning("[ai_detect] vision response hit max_tokens — output truncated; "
+                           "some plays in this window may be lost.")
+        return self._parse_json(self._first_text(response))
+
     async def _vision_json(self, client, model: str, content: list, max_tokens: int = 4096,
                            system: Optional[list] = None) -> dict:
         """One vision call -> parsed JSON dict ({} on parse failure). Static prompt
@@ -2294,14 +2580,8 @@ class AiDetectWorker(BaseWorker):
         if system:
             kwargs["system"] = system
         response = await client.messages.create(**kwargs)
-        self._track_usage(model, getattr(response, "usage", None))
-        # A max_tokens truncation makes the JSON invalid; _parse_json then returns {}
-        # and the segment silently drops all its plays. Surface it as a warning so a
-        # truncated (usually high-value, dense) window is visible, not lost in silence.
-        if getattr(response, "stop_reason", None) == "max_tokens":
-            logger.warning("[ai_detect] vision response hit max_tokens (%s) — output truncated; "
-                           "some plays in this window may be lost.", max_tokens)
-        return self._parse_json(self._first_text(response))
+        # stop_reason == max_tokens is logged in _record_vision_response, not swallowed.
+        return self._record_vision_response(model, response)
 
     @staticmethod
     def _first_text(message) -> str:
@@ -2310,34 +2590,68 @@ class AiDetectWorker(BaseWorker):
         block) makes `response.content[0].text` raise IndexError/AttributeError,
         which propagated up and discarded the whole segment. Degrade to '' instead
         so the window becomes 'no plays', not a thrown-away batch."""
-        for block in (getattr(message, "content", None) or []):
-            if getattr(block, "type", None) == "text" or hasattr(block, "text"):
+        blocks = list(getattr(message, "content", None) or [])
+        for block in blocks:
+            if getattr(block, "type", None) == "text":
+                return getattr(block, "text", "") or ""
+        # A response with no typed text block (older SDK objects) still has .text.
+        # Skip thinking blocks so a reasoning preamble is never parsed as the JSON.
+        for block in blocks:
+            if getattr(block, "type", None) == "thinking":
+                continue
+            if hasattr(block, "text"):
                 return getattr(block, "text", "") or ""
         return ""
 
-    def _track_usage(self, model: str, usage) -> None:
-        """Accumulate this call's token usage so the run can report a real cost."""
+    def _track_usage(self, model: str, usage, *, batch: bool = False) -> None:
+        """Accumulate this call's token usage so the run can report a real cost.
+
+        ``batch=True`` marks tokens that went through the Message Batches API, which
+        bills them at half the table rate. Live calls are not discounted.
+        """
         if usage is None:
             return
         book = getattr(self, "_usage", None)
         if book is None:
             book = self._usage = {}
-        d = book.setdefault(model, {"in": 0, "out": 0, "cache_w": 0, "cache_r": 0, "calls": 0})
+        d = book.setdefault(model, {
+            "in": 0, "out": 0, "cache_w": 0, "cache_r": 0, "calls": 0,
+            "batch_in": 0, "batch_out": 0, "batch_cache_w": 0, "batch_cache_r": 0,
+        })
+        for key in ("batch_in", "batch_out", "batch_cache_w", "batch_cache_r"):
+            d.setdefault(key, 0)
         d["calls"] += 1
-        d["in"] += getattr(usage, "input_tokens", 0) or 0
-        d["out"] += getattr(usage, "output_tokens", 0) or 0
-        d["cache_w"] += getattr(usage, "cache_creation_input_tokens", 0) or 0
-        d["cache_r"] += getattr(usage, "cache_read_input_tokens", 0) or 0
+        n_in = getattr(usage, "input_tokens", 0) or 0
+        n_out = getattr(usage, "output_tokens", 0) or 0
+        n_cw = getattr(usage, "cache_creation_input_tokens", 0) or 0
+        n_cr = getattr(usage, "cache_read_input_tokens", 0) or 0
+        d["in"] += n_in
+        d["out"] += n_out
+        d["cache_w"] += n_cw
+        d["cache_r"] += n_cr
+        if batch:
+            d["batch_in"] += n_in
+            d["batch_out"] += n_out
+            d["batch_cache_w"] += n_cw
+            d["batch_cache_r"] += n_cr
 
     def _cost_summary(self) -> dict:
         """Turn accumulated usage into a $ breakdown per model + total. Token counts
-        are measured; the $ rates come from MODEL_PRICING."""
+        are measured; the $ rates come from MODEL_PRICING. Batch-API tokens are
+        charged at half price, which is how that API bills."""
         book = getattr(self, "_usage", None) or {}
         models, total = {}, 0.0
         for model, d in book.items():
             p = MODEL_PRICING.get(model, MODEL_PRICING["claude-sonnet-4-6"])
-            cost = (d["in"] * p["in"] + d["out"] * p["out"]
-                    + d["cache_w"] * p["cache_w"] + d["cache_r"] * p["cache_r"]) / 1_000_000
+
+            def _line(total_n, batch_n, rate):
+                batch_n = min(batch_n, total_n)
+                return (total_n - batch_n) * rate + batch_n * rate * 0.5
+
+            cost = (_line(d["in"], d.get("batch_in", 0), p["in"])
+                    + _line(d["out"], d.get("batch_out", 0), p["out"])
+                    + _line(d["cache_w"], d.get("batch_cache_w", 0), p["cache_w"])
+                    + _line(d["cache_r"], d.get("batch_cache_r", 0), p["cache_r"])) / 1_000_000
             total += cost
             models[model] = {**d, "cost_usd": round(cost, 4)}
         return {"models": models, "total_usd": round(total, 4)}
@@ -2430,8 +2744,8 @@ class AiDetectWorker(BaseWorker):
                     content.append({"type": "text", "text": f"Frame {i + 1} (t={int(t)}s):"})
                     content.extend(self._overlay_crop_blocks(path, i + 1))
                 try:
-                    v = await self._vision_json(
-                        client, DETECT_MODEL, content, max_tokens=600,
+                    v = await self._scoreboard_call(
+                        client, content, max_tokens=600,
                         system=self._cached_system(prompt))
                 except Exception as e:
                     logger.warning(f"[ai_detect] score-timeline batch failed: {e}")
@@ -2457,7 +2771,10 @@ class AiDetectWorker(BaseWorker):
             async with sem:
                 await _one(b)
 
-        await asyncio.gather(*(_guarded(b) for b in batches))
+        if getattr(self, "_use_batch_api", False):
+            await self._score_timeline_via_batch_api(batches, prompt)
+        else:
+            await asyncio.gather(*(_guarded(b) for b in batches))
         added = len(self._bb_score_reads) - before
 
         await log_agent_action(
@@ -2468,9 +2785,214 @@ class AiDetectWorker(BaseWorker):
                     "play, so I read ONLY the score bug off the frames already pulled (no extra film "
                     "work) to build the real score timeline the make/miss check runs on."),
             detail={"reads_added": added, "calls": len(batches),
-                    "sampled_frames": picked_n, "cadence_s": cadence},
+                    "sampled_frames": picked_n, "cadence_s": cadence,
+                    "model": self._scoreboard_model(),
+                    "batch_api": bool(getattr(self, "_use_batch_api", False))},
         )
         return {"reads": added, "calls": len(batches)}
+
+    async def _collect_message_batch(self, client, requests: list) -> dict:
+        """Submit Message Batches API requests and return custom_id -> result item.
+
+        The pinned SDK (anthropic 0.40) exposes that API as
+        ``client.beta.messages.batches`` with the ``message-batches-2024-09-24``
+        header. It is the half-price Batch API. Chunks stay under the 256 MB
+        submission cap. A chunk that does not finish in time is canceled, and
+        the error fails the run so the coach is refunded rather than left on a
+        queue that might still bill.
+        """
+        if not requests:
+            return {}
+        api = client.beta.messages.batches
+        out = {}
+        step = max(1, BATCH_REQUESTS_PER_SUBMIT)
+        for start in range(0, len(requests), step):
+            chunk = requests[start:start + step]
+            created = await api.create(requests=chunk)
+            deadline = time.monotonic() + BATCH_POLL_TIMEOUT_S
+            current = created
+            while getattr(current, "processing_status", None) != "ended":
+                if time.monotonic() >= deadline:
+                    try:
+                        await api.cancel(created.id)
+                    except Exception as cancel_err:
+                        logger.warning(f"[ai_detect] batch cancel failed: {cancel_err}")
+                    raise TimeoutError(
+                        f"Analysis batch {getattr(created, 'id', '?')} did not finish "
+                        f"within {int(BATCH_POLL_TIMEOUT_S)}s")
+                await asyncio.sleep(BATCH_POLL_INTERVAL_S)
+                current = await api.retrieve(created.id)
+            decoder = await api.results(created.id)
+            async for item in decoder:
+                out[item.custom_id] = item
+        return out
+
+    def _fast_detect_request(self, batch, sport: str, custom_id: str) -> dict:
+        """One fast-path detection request. Same prompt and frames as the live call."""
+        prompt = DETECTION_PROMPT_BASKETBALL if sport == "basketball" else DETECTION_PROMPT
+        content = self._frame_content(batch)
+        if sport == "basketball" and settings.DETECT_FAST_RESULT_VERIFY:
+            content = self._with_cache(content)
+        return {
+            "custom_id": custom_id,
+            "params": {
+                "model": DETECT_MODEL,
+                "max_tokens": DETECT_MAX_TOKENS,
+                "system": self._cached_system(getattr(self, "_team_context", "") + prompt),
+                "messages": [{"role": "user", "content": content}],
+            },
+        }
+
+    async def _analyze_fast_via_batch_api(self, batches, sport, game_id, org_id, job_id):
+        """Fast-path windows as one or more Message Batches. Returns (plays, failed_count).
+
+        Deep mode does not call this. When the made/miss re-check flag is on, a
+        second batch re-reads the same frames for the shaky shots, so that check
+        is not dropped just because the first pass was queued.
+        """
+        import anthropic
+        requests = [self._fast_detect_request(b, sport, f"detect-{i:04d}") for i, b in enumerate(batches)]
+        await log_agent_action(
+            game_id=game_id, organization_id=str(org_id), job_id=job_id,
+            phase="vision_analysis", level="info",
+            action=f"Queued {len(requests)} parts of the film on the half-price batch",
+            reason="The Batch API bills these reads at half the live rate. I wait for the "
+                   "batch to finish, then save the plays the same way as a live run.",
+            detail={"requests": len(requests), "model": DETECT_MODEL},
+        )
+        async with anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
+                                            timeout=DETECT_TIMEOUT_S, max_retries=0) as client:
+            results = await self._collect_message_batch(client, requests)
+            parsed_plays = [None] * len(batches)
+            failed = 0
+            for i, batch in enumerate(batches):
+                item = results.get(f"detect-{i:04d}")
+                ok = item is not None and getattr(getattr(item, "result", None), "type", None) == "succeeded"
+                if not ok:
+                    failed += 1
+                    await log_agent_action(
+                        game_id=game_id, organization_id=str(org_id), job_id=job_id,
+                        phase="vision_analysis", level="warn",
+                        action=f"Part {i + 1} of the film could not be read",
+                        reason="This queued clip failed and was skipped so the rest of the film still gets broken down.",
+                        detail={"batch": i + 1},
+                    )
+                    continue
+                parsed = self._record_vision_response(DETECT_MODEL, item.result.message, batch=True)
+                plays = parsed.get("plays", []) or []
+                if sport == "basketball":
+                    self._collect_score_reads(parsed.get("score_reads"), batch)
+                parsed_plays[i] = plays
+            if sport == "basketball" and settings.DETECT_FAST_RESULT_VERIFY:
+                await self._batch_fast_verify(client, batches, parsed_plays)
+        all_plays = []
+        for i, batch in enumerate(batches):
+            if parsed_plays[i]:
+                all_plays.extend(self._assign_times(parsed_plays[i], batch))
+        return all_plays, failed
+
+    async def _batch_fast_verify(self, client, batches, parsed_plays) -> None:
+        """Second batch: made/miss re-check for shaky basketball shots. Same rule as
+        the live path — only a positive Made or Missed overwrites the first read."""
+        requests = []
+        jobs = []
+        for i, plays in enumerate(parsed_plays):
+            if not plays:
+                continue
+            shots = self._uncertain_bb_shots(
+                plays, settings.DETECT_FAST_RESULT_VERIFY_CONF, settings.DETECT_FAST_RESULT_VERIFY_MAX)
+            if not shots:
+                continue
+            listing = [{"i": si, "shot_zone": p.get("shot_zone"), "current_result": p.get("result")}
+                       for si, p in shots]
+            user = "Re-check made/miss for these shots (index = i):\n" + json.dumps(listing, default=str)
+            frames = self._with_cache(self._frame_content(batches[i]))
+            requests.append({
+                "custom_id": f"verify-{i:04d}",
+                "params": {
+                    "model": DETECT_MODEL,
+                    "max_tokens": 512,
+                    "system": self._cached_system(RESULT_VERIFY_PROMPT_BB),
+                    "messages": [{"role": "user", "content": frames + [{"type": "text", "text": user}]}],
+                },
+            })
+            jobs.append((i, shots))
+        if not requests:
+            return
+        results = await self._collect_message_batch(client, requests)
+        for i, shots in jobs:
+            item = results.get(f"verify-{i:04d}")
+            if item is None or getattr(getattr(item, "result", None), "type", None) != "succeeded":
+                continue
+            v = self._record_vision_response(DETECT_MODEL, item.result.message, batch=True)
+            by_i = {}
+            for r in (v.get("results") or []):
+                if isinstance(r, dict) and "i" in r:
+                    try:
+                        by_i[int(r["i"])] = r.get("result")
+                    except (TypeError, ValueError):
+                        pass
+            for si, play in shots:
+                result = by_i.get(si)
+                if result in ("Made", "Missed"):
+                    play["result"] = result
+                    play["result_verified"] = True
+
+    def _append_timeline_reads(self, batch, parsed: dict) -> None:
+        local = []
+        for r in (parsed.get("reads") or []):
+            if not isinstance(r, dict):
+                continue
+            fr = r.get("frame")
+            if not (isinstance(fr, (int, float)) and 1 <= int(fr) <= len(batch)):
+                continue
+            local.append({
+                "t": float(round(batch[int(fr) - 1][1])),
+                "home": r.get("home"), "away": r.get("away"),
+                "clock": r.get("clock"),
+                "clock_running": r.get("clock_running"),
+                "conf": r.get("conf", 1.0),
+            })
+        self._bb_score_reads.extend(local)
+
+    async def _score_timeline_via_batch_api(self, batches, prompt: str) -> None:
+        """Scoreboard reads for every timeline slice, queued as a batch. Same crops
+        and the same JSON as the live scoreboard pass. The model is Sonnet unless
+        the Haiku flag is on. An unparseable Haiku slice is retried on Sonnet."""
+        import anthropic
+        system = self._cached_system(prompt)
+        model = self._scoreboard_model()
+        requests = []
+        contents = []
+        for i, batch in enumerate(batches):
+            content = []
+            for fi, (path, t) in enumerate(batch):
+                content.append({"type": "text", "text": f"Frame {fi + 1} (t={int(t)}s):"})
+                content.extend(self._overlay_crop_blocks(path, fi + 1))
+            contents.append(content)
+            requests.append({
+                "custom_id": f"score-{i:04d}",
+                "params": {
+                    "model": model,
+                    "max_tokens": 600,
+                    "system": system,
+                    "messages": [{"role": "user", "content": content}],
+                },
+            })
+        async with anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
+                                            timeout=DETECT_TIMEOUT_S, max_retries=0) as client:
+            results = await self._collect_message_batch(client, requests)
+            for i, batch in enumerate(batches):
+                item = results.get(f"score-{i:04d}")
+                if item is None or getattr(getattr(item, "result", None), "type", None) != "succeeded":
+                    logger.warning(f"[ai_detect] score-timeline batch slice {i + 1} failed")
+                    continue
+                parsed, ok = self._record_vision_checked(model, item.result.message, batch=True)
+                if not ok and model != DETECT_MODEL:
+                    logger.warning("[ai_detect] Haiku scoreboard batch slice was not valid JSON; retrying on Sonnet")
+                    parsed, _ok = await self._vision_json_checked(
+                        client, DETECT_MODEL, contents[i], max_tokens=600, system=system)
+                self._append_timeline_reads(batch, parsed)
 
     def _assign_times(self, plays: list, batch) -> list:
         """Confidence-gate plays and stamp each with the REAL timestamp of the frame

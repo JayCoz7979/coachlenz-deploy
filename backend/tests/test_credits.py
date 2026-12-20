@@ -51,6 +51,11 @@ def test_locked_credit_costs():
     assert C.credits_for(sport="football", deep=False, is_rerun=False) == 29
     assert C.credits_for(sport="basketball", deep=False, is_rerun=False) == 27
     assert C.credits_for(sport="flag", deep=False, is_rerun=False) == 22
+    # The sport id on a game is flag_football. That key used to miss the table
+    # and fall through to the football default (29).
+    assert C.credits_for(sport="flag_football", deep=False, is_rerun=False) == 22
+    assert C.credits_for(sport="Flag Football", deep=False, is_rerun=False) == 22
+    assert C.STANDARD_CREDITS["flag_football"] == 22
     # Deep + grade by sport
     assert C.credits_for(sport="football", deep=True, is_rerun=False) == 55
     assert C.credits_for(sport="basketball", deep=True, is_rerun=False) == 60  # provisional

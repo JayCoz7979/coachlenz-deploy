@@ -8,7 +8,10 @@ import inspect
 import backend.workers.worker_ai_detect as w
 
 
-_CLIENT_METHODS = ("_analyze_batch", "_grade_plays", "_read_jerseys")
+_CLIENT_METHODS = (
+    "_analyze_batch", "_grade_plays", "_read_jerseys",
+    "_analyze_fast_via_batch_api", "_score_timeline_via_batch_api",
+)
 
 
 def test_all_detect_clients_are_context_managed():
@@ -34,7 +37,8 @@ def test_bulk_detect_passes_use_the_raised_budget():
 
 
 def test_vision_json_logs_on_truncation():
-    src = inspect.getsource(w.AiDetectWorker._vision_json)
+    src = inspect.getsource(w.AiDetectWorker._record_vision_response)
     assert 'stop_reason' in src and 'max_tokens' in src, (
         "a max_tokens truncation must be detected and logged, not silently dropped"
     )
+    assert "_record_vision_response" in inspect.getsource(w.AiDetectWorker._vision_json)
