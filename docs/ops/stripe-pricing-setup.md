@@ -12,8 +12,8 @@ recurring prices. You need the **price IDs** (`price_...`), not the product IDs.
 
 | Tier          | Monthly price | Env var                         | Annual price | Env var                                |
 |---------------|---------------|---------------------------------|--------------|----------------------------------------|
-| Coach         | $9.99 / month | `STRIPE_PRICE_COACH`            | $99 / year   | `STRIPE_PRICE_COACH_ANNUAL`            |
-| Athletic Dept | $29.99 / month| `STRIPE_PRICE_ATHLETIC_DEPT`    | $299 / year  | `STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL`    |
+| Coach         | $9.99 / month | `STRIPE_PRICE_COACH_MONTHLY`    | $99 / year   | `STRIPE_PRICE_COACH_ANNUAL`            |
+| Athletic Dept | $29.99 / month| `STRIPE_PRICE_ATHLETIC_MONTHLY` | $299 / year  | `STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL`    |
 | District      | (sales-set)   | `STRIPE_PRICE_DISTRICT`         | (optional)   | `STRIPE_PRICE_DISTRICT_ANNUAL`         |
 
 Each price must be **recurring** with the right interval (month vs year). The amount
@@ -26,8 +26,13 @@ you want annual live** — until they are set, the annual toggle never appears a
 checkout is refused with a clear message (nothing half-shows).
 
 ```
-STRIPE_PRICE_COACH=price_...
-STRIPE_PRICE_ATHLETIC_DEPT=price_...
+STRIPE_PRICE_COACH_MONTHLY=price_...      # legacy name STRIPE_PRICE_COACH still read as fallback
+STRIPE_PRICE_ATHLETIC_MONTHLY=price_...   # legacy name STRIPE_PRICE_ATHLETIC_DEPT still read as fallback
+STRIPE_PRICE_CREDITS_STARTER=price_...    # one-time credit bundles (30/100/250/500/1000)
+STRIPE_PRICE_CREDITS_SIDELINE=price_...
+STRIPE_PRICE_CREDITS_SEASON=price_...
+STRIPE_PRICE_CREDITS_PROGRAM=price_...
+STRIPE_PRICE_CREDITS_DEPARTMENT=price_...
 STRIPE_PRICE_COACH_ANNUAL=price_...
 STRIPE_PRICE_ATHLETIC_DEPT_ANNUAL=price_...
 ```
@@ -48,6 +53,9 @@ each month:
 - Dormant until `RECAP_CRON_SECRET` is set (the same secret the monthly recap uses). Add
   one monthly cron line that hits this URL, or have your existing monthly cron call it
   alongside `/admin/monthly-recap/run-due`.
+
+Webhook, Customer Portal and the end-to-end TEST-mode checklist: see
+[stripe-test-mode.md](stripe-test-mode.md).
 
 ## Checklist
 

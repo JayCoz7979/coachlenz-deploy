@@ -138,9 +138,25 @@ class Settings(BaseSettings):
     # so it can drive the recap sweep unattended. Empty = automation disabled (the
     # endpoint 403s), so the recap stays on-demand until Jay sets this.
     RECAP_CRON_SECRET: str = ""
+    # Publishable key (pk_test_... / pk_live_...). Not needed by hosted Checkout, kept
+    # so the env contract is complete. Set in the deploy env ONLY, never in code.
+    STRIPE_PUBLISHABLE_KEY: str = ""
+    # Monthly subscription price IDs. The *_MONTHLY names are canonical; the older
+    # STRIPE_PRICE_COACH / STRIPE_PRICE_ATHLETIC_DEPT names are still read as a fallback
+    # so an existing deploy keeps working. Price IDs come from env only, never code.
+    STRIPE_PRICE_COACH_MONTHLY: str = ""
+    STRIPE_PRICE_ATHLETIC_MONTHLY: str = ""
     STRIPE_PRICE_COACH: str = ""
     STRIPE_PRICE_ATHLETIC_DEPT: str = ""
     STRIPE_PRICE_DISTRICT: str = ""
+    # One-time credit bundle price IDs (mode=payment). Credit COUNTS stay server-side in
+    # services/credits.BUNDLES; these only select what Stripe charges. Empty = that
+    # bundle's checkout is refused with a clear "not configured" message.
+    STRIPE_PRICE_CREDITS_STARTER: str = ""
+    STRIPE_PRICE_CREDITS_SIDELINE: str = ""
+    STRIPE_PRICE_CREDITS_SEASON: str = ""
+    STRIPE_PRICE_CREDITS_PROGRAM: str = ""
+    STRIPE_PRICE_CREDITS_DEPARTMENT: str = ""
     # Annual (yearly-interval) Stripe price IDs. Leave empty and annual billing stays
     # dormant: the annual toggle never appears and /billing/checkout refuses annual with
     # a clear message. Set these to the yearly recurring price IDs and annual goes live
