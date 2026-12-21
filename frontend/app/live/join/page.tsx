@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { useAuth } from '@/lib/auth'
 import api from '@/lib/api'
 import { paywallFromError } from '@/components/live/logic'
+import { codeFromQuery } from '@/components/live/joinLink'
 import LiveTrackerPaywall from '@/components/live/Paywall'
 import { Zap, Loader2, Users } from 'lucide-react'
 
@@ -37,6 +38,13 @@ export default function JoinPage() {
 
   useEffect(() => { fetchMe() }, [])
   useEffect(() => { if (!isLoading && !user) router.push('/login') }, [isLoading, user])
+  // Prefill the code when the join page is opened from the primary screen's QR (?code=…),
+  // sanitized exactly like manual typing. No code in the URL leaves the manual flow untouched;
+  // the user still picks a role and taps Join, and a non-matching code hits today's wrong-code path.
+  useEffect(() => {
+    const c = codeFromQuery(typeof window !== 'undefined' ? window.location.search : '')
+    if (c) setCode(c)
+  }, [])
 
   const submit = async () => {
     const c = code.trim().toUpperCase()
