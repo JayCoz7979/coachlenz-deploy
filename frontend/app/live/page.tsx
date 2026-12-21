@@ -14,6 +14,7 @@ import {
   TERM_SYSTEMS, GAME_TYPES, WEATHER, SURFACES, LEAGUE_FORMATS, type Sport, type TermSystem,
 } from '@/components/live/fields'
 import LiveTrackerPaywall from '@/components/live/Paywall'
+import VoiceHowTo from '@/components/live/VoiceHowTo'
 import { paywallFromError } from '@/components/live/logic'
 import { Zap, Loader2, ChevronRight, Headphones } from 'lucide-react'
 
@@ -331,9 +332,12 @@ export default function LiveSetupPage() {
               <Headphones size={16} style={{ color: 'var(--gold)', flexShrink: 0, marginTop: 1 }} />
               <p style={{ color: 'var(--text2)', fontSize: 12, margin: 0, lineHeight: 1.5 }}>
                 <b>Tracking by voice?</b> Gyms are loud — wear <b>earbuds or a noise-canceling headset</b> with
-                a mic so the tracker hears you over the crowd. Speak in short bursts; the confirmation
-                chip lets you catch a misheard number before it logs. Voice is optional — tapping always works.
+                a mic so the tracker hears you over the crowd. Tap the mic, say the whole play, then tap
+                again to stop; the confirmation chip shows the full read before it logs. Voice is optional — tapping always works.
               </p>
+            </div>
+            <div style={{ background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 10, padding: '12px 14px', marginTop: 10 }}>
+              <VoiceHowTo />
             </div>
           </div>
         )}
