@@ -20,11 +20,16 @@
  * gets its own possession state, so an UNDO of a voice play is the same reload-proof undo.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mic, Square, Check, X, Pencil, Plus, Headphones } from 'lucide-react'
+import { Mic, Square, Check, X, Pencil, Plus, Headphones, HelpCircle } from 'lucide-react'
 import api from '@/lib/api'
 import { parseVoice, CONFIDENT, type VoiceExtra } from './voiceGrammar'
+import {
+  startSession, onResult, requestStop, shouldResumeOnEnd, fullTranscript, captureSeconds,
+  type VoiceSession,
+} from './voiceSession'
 import ShotSpotCourt from './ShotSpotCourt'
 import { actionLabel, type Action } from './possessionRows'
+import VoiceHowTo from './VoiceHowTo'
 import type { Team } from './possession'
 
 export type VoiceLog = {
@@ -97,6 +102,7 @@ export default function VoiceCapture({
   onAddSet: (name: string) => void
 }) {
   const [listening, setListening] = useState(false)
+  const [interim, setInterim] = useState('')   // live words while listening (Item 1)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   const [note, setNote] = useState('')
@@ -104,13 +110,14 @@ export default function VoiceCapture({
   const [queued, setQueued] = useState(0)
   const [cap, setCap] = useState<'speech' | 'record' | 'none'>('none')
   const [showTip, setShowTip] = useState(false)
+  const [showHowTo, setShowHowTo] = useState(false)   // "How to call plays" panel (Item 3)
   const [addingSet, setAddingSet] = useState(false)
 
   const recognitionRef = useRef<any>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const clipsRef = useRef<Blob[]>([])
-  const startedAt = useRef<number>(0)
+  const sessionRef = useRef<VoiceSession | null>(null)   // tap-to-stop capture state (Item 1)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -184,23 +191,64 @@ export default function VoiceCapture({
     }
   }, [online, roster, sessionId, offSets, present])
 
-  const stopSpeech = useCallback(() => { try { recognitionRef.current?.stop() } catch { /* noop */ }; setListening(false) }, [])
+  // Finalize a tap-to-stop capture: assemble the complete transcript and hand it to the parser
+  // (Item 2). Called only when the tracker has tapped stop (or permission was denied).
+  const finalizeSpeech = useCallback(() => {
+    const s = sessionRef.current
+    sessionRef.current = null
+    setListening(false); setInterim('')
+    if (s) {
+      const full = fullTranscript(s)
+      if (full.trim()) handleTranscript(full, captureSeconds(s, Date.now()))
+    }
+  }, [handleTranscript])
+
+  // Tap to stop: the next recognizer 'end' finalizes instead of resuming.
+  const stopSpeech = useCallback(() => {
+    if (sessionRef.current) sessionRef.current = requestStop(sessionRef.current)
+    try { recognitionRef.current?.stop() } catch { /* noop */ }
+  }, [])
+
+  // Tap to start: one continuous listen until the tracker taps stop. No 2s cutoff, no silence
+  // timeout, no session limit — if the speech service ends the session on its own, we resume
+  // invisibly (Item 1). Interim words show live; finals accumulate in the pure session state.
   const startSpeech = useCallback(() => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    const rec = new SR()
-    rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 1; rec.continuous = false
-    recognitionRef.current = rec
-    startedAt.current = Date.now()
-    setNote(''); setPending(null)
-    rec.onresult = (ev: any) => {
-      const t = ev?.results?.[0]?.[0]?.transcript || ''
-      const secs = (Date.now() - startedAt.current) / 1000
-      if (t.trim()) handleTranscript(t, Math.round(secs * 10) / 10)
+    sessionRef.current = startSession(Date.now())
+    setNote(''); setPending(null); setInterim(''); setListening(true)
+    const begin = () => {
+      const rec = new SR()
+      rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = true
+      recognitionRef.current = rec
+      rec.onresult = (ev: any) => {
+        let fin = '', intr = ''
+        for (let i = ev.resultIndex ?? 0; i < ev.results.length; i++) {
+          const seg = ev.results[i]?.[0]?.transcript || ''
+          if (ev.results[i]?.isFinal) fin += (fin ? ' ' : '') + seg
+          else intr += (intr ? ' ' : '') + seg
+        }
+        if (sessionRef.current) {
+          sessionRef.current = onResult(sessionRef.current, fin, intr)
+          setInterim(fullTranscript(sessionRef.current))
+        }
+      }
+      rec.onerror = (ev: any) => {
+        if (ev?.error === 'not-allowed') {
+          if (sessionRef.current) sessionRef.current = requestStop(sessionRef.current)
+          setNote('Microphone blocked — allow it in your browser, or tap the play.')
+        }
+        // Other errors (no-speech, network, aborted) fall through to onend, which resumes
+        // unless the tracker has tapped stop — so a brief glitch never ends the capture.
+      }
+      rec.onend = () => {
+        const s = sessionRef.current
+        if (s && shouldResumeOnEnd(s)) { try { begin() } catch { finalizeSpeech() } return }
+        finalizeSpeech()
+      }
+      try { rec.start() } catch { finalizeSpeech() }
     }
-    rec.onerror = (ev: any) => { setListening(false); if (ev?.error === 'not-allowed') setNote('Microphone blocked — allow it in your browser, or tap the play.') }
-    rec.onend = () => setListening(false)
-    try { rec.start(); setListening(true) } catch { setListening(false) }
-  }, [handleTranscript])
+    begin()
+  }, [handleTranscript, finalizeSpeech])
 
   const startRecord = useCallback(async () => {
     try {
@@ -276,7 +324,32 @@ export default function VoiceCapture({
         </button>
       )}
 
+      {/* Live words while listening, so the tracker sees the app following the whole play (Item 1). */}
+      {listening && cap === 'speech' && !pending && (
+        <div data-testid="voice-interim" aria-live="polite" style={{
+          marginTop: 8, fontSize: 13, color: interim ? 'var(--text)' : 'var(--text3)', textAlign: 'center',
+          fontStyle: interim ? 'normal' : 'italic', minHeight: 20, lineHeight: 1.4,
+        }}>{interim || 'Listening… say the whole play, then tap to stop.'}</div>
+      )}
+
       {note && !pending && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text3)', textAlign: 'center' }}>{note}</div>}
+
+      {/* "How to call plays" — one-tap, dismissible, does not leave or pause the game (Item 3). */}
+      {!pending && cap !== 'none' && (
+        <div style={{ marginTop: 8, textAlign: 'center' }}>
+          <button onClick={() => setShowHowTo(v => !v)} data-testid="voice-howto-toggle" aria-expanded={showHowTo}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', fontSize: 12, fontWeight: 700, minHeight: 32 }}>
+            <HelpCircle size={13} /> How to call plays
+          </button>
+        </div>
+      )}
+      {showHowTo && !pending && (
+        <div data-testid="voice-howto-panel" style={{ position: 'relative', marginTop: 8, background: 'var(--bg2)', border: '1px solid var(--border2)', borderRadius: 10, padding: 14 }}>
+          <button onClick={() => setShowHowTo(false)} aria-label="Close how to call plays"
+            style={{ position: 'absolute', top: 8, right: 8, background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', padding: 4 }}><X size={15} /></button>
+          <VoiceHowTo />
+        </div>
+      )}
       {cap === 'record' && queued > 0 && !pending && (
         <div style={{ marginTop: 8, fontSize: 12, color: 'var(--gold)', textAlign: 'center' }}>
           🎙 {queued} clip{queued > 1 ? 's' : ''} queued — this browser has no on-device transcription; tap to log in the meantime.
